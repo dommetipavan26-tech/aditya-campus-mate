@@ -1,0 +1,762 @@
+import React, { useEffect, useState } from "react";
+import {
+  Activity,
+  ArrowLeft,
+  Bell,
+  BookOpen,
+  Calendar,
+  CalendarCheck,
+  CalendarRange,
+  Check,
+  ChevronRight,
+  CircleUser,
+  ClipboardCheck,
+  FileText,
+  GraduationCap,
+  LayoutGrid,
+  LogOut,
+  LucideIcon,
+  Palette,
+  RefreshCw,
+  Settings,
+  Sparkles,
+  Ticket,
+  TrendingUp,
+  Wrench,
+  X,
+} from "lucide-react";
+import { useApp } from "../state/appStore";
+
+export const FEATURE_ICONS: Record<string, LucideIcon> = {
+  timetable: Calendar,
+  attendance: ClipboardCheck,
+  syllabus: BookOpen,
+  exams: CalendarCheck,
+  marks: TrendingUp,
+  grades: GraduationCap,
+  calendar: CalendarRange,
+  outings: Activity,
+  profile: CircleUser,
+  more: LayoutGrid,
+  settings: Settings,
+  settings_notifications: Bell,
+  settings_appearance: Palette,
+  settings_insights: Sparkles,
+  settings_advanced: Wrench,
+  theme_studio: Palette,
+  tabs: LayoutGrid,
+  inbox: Bell,
+  wrapped: Sparkles,
+  inspector: Activity,
+  developer: Wrench,
+  about: FileText,
+  sandbox: Sparkles,
+  hallticket: Ticket,
+};
+
+export function FeatureIcon({
+  id,
+  size = 20,
+}: {
+  id: string;
+  size?: number;
+}) {
+  const Icon = FEATURE_ICONS[id] ?? LayoutGrid;
+  return <Icon size={size} />;
+}
+
+export function AtmosphereLayer() {
+  const { settings } = useApp();
+  const atmo = settings.designConfig.atmosphereId;
+  if (atmo === "none") return null;
+  const cls =
+    atmo === "aurora_glow"
+      ? "atmo-aurora"
+      : atmo === "starfield"
+      ? "atmo-starfield"
+      : atmo === "holiday_snow"
+      ? "atmo-snow"
+      : atmo === "notebook_ruled"
+      ? "atmo-notebook"
+      : atmo === "nothing_dots"
+      ? "atmo-dots"
+      : atmo === "cyber_grid"
+      ? "atmo-cyber"
+      : "";
+  return <div className={`atmo-layer ${cls}`} aria-hidden="true" />;
+}
+
+export function TopBar({
+  title,
+  showBack,
+  actions,
+}: {
+  title?: string;
+  showBack?: boolean;
+  actions?: React.ReactNode;
+}) {
+  const {
+    snapshot,
+    routeStack,
+    popScreen,
+    pushScreen,
+    refreshing,
+    refreshStatus,
+    unseenChangesCount,
+    settings,
+  } = useApp();
+
+  const dateStr = new Date().toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
+  const canBack = showBack ?? routeStack.length > 1;
+  const initials = snapshot.profile.name
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <header className="top-bar">
+      <div className="top-bar-left">
+        {canBack && (
+          <button
+            className="icon-btn plain"
+            onClick={popScreen}
+            aria-label="Back"
+            title="Back"
+          >
+            <ArrowLeft size={20} />
+          </button>
+        )}
+        <button
+          onClick={() => pushScreen("inspector")}
+          style={{
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            color: "inherit",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            cursor: "pointer",
+            minWidth: 0,
+          }}
+          title="Open Campus Connect Inspector"
+        >
+          {refreshing && <RefreshCw size={16} className="spin" />}
+          <h1 className="page-title">
+            {refreshStatus ?? title ?? dateStr}
+          </h1>
+        </button>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {actions}
+        {settings.classMode && (
+          <span
+            className="status-chip"
+            style={{
+              background: "var(--accent-subtle)",
+              color: "var(--on-accent-subtle)",
+            }}
+            title="In Class Mode (DND active during classes)"
+          >
+            DND
+          </span>
+        )}
+        <button
+          className="avatar-btn"
+          onClick={() => pushScreen("settings")}
+          title="Settings & Appearance"
+          aria-label="Settings"
+        >
+          {initials || "AM"}
+          {unseenChangesCount > 0 && (
+            <span
+              className="avatar-dot"
+              style={{ background: "var(--warning)" }}
+            />
+          )}
+        </button>
+      </div>
+    </header>
+  );
+}
+
+export function LiveUpdatesBanner() {
+  const { settings, snapshot, pushScreen } = useApp();
+  if (!settings.liveUpdates) return null;
+  const nextPaper = snapshot.exams.find((e) => e.date);
+  return (
+    <div className="live-update-pill">
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: 999,
+            background: "var(--accent)",
+            flexShrink: 0,
+          }}
+        />
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          Live update · {snapshot.courses[0]?.abbr} ({snapshot.courses[0]?.room}) ·{" "}
+          {nextPaper ? `${nextPaper.examType} ${nextPaper.code} on ${nextPaper.date}` : "Class schedule active"}
+        </span>
+      </div>
+      <button
+        onClick={() => pushScreen("timetable")}
+        style={{
+          border: "none",
+          background: "transparent",
+          color: "var(--accent)",
+          fontWeight: 800,
+          fontSize: 11,
+          cursor: "pointer",
+          flexShrink: 0,
+        }}
+      >
+        Open
+      </button>
+    </div>
+  );
+}
+
+export function FloatingNavBar() {
+  const { settings, activeTab, navigateTab, pushScreen, showToast } = useApp();
+
+  return (
+    <div className="floating-nav-wrap">
+      <nav className="floating-nav" aria-label="Main navigation">
+        {settings.navTabs.map((tabId) => {
+          const isActive = activeTab === tabId;
+          const label =
+            tabId === "more"
+              ? "More"
+              : tabId === "settings"
+              ? "Settings"
+              : tabId === "timetable"
+              ? "Timetable"
+              : tabId === "attendance"
+              ? "Attendance"
+              : tabId === "marks"
+              ? "Marks"
+              : tabId === "grades"
+              ? "Grades"
+              : tabId === "exams"
+              ? "Exams"
+              : tabId === "syllabus"
+              ? "Syllabus"
+              : tabId === "calendar"
+              ? "Calendar"
+              : tabId === "outings"
+              ? "Outings"
+              : tabId === "profile"
+              ? "Profile"
+              : tabId;
+          return (
+            <button
+              key={tabId}
+              className={`floating-nav-item ${isActive ? "active" : ""}`}
+              onClick={() => navigateTab(tabId)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                pushScreen("tabs");
+                showToast("Tabs customization", "Opened Tabs in the bar");
+              }}
+              title="Click to switch · Right-click to customize tabs"
+            >
+              <FeatureIcon id={tabId} size={19} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+export function SectionCard({
+  title,
+  subtitle,
+  right,
+  children,
+  onClick,
+  style,
+}: {
+  title?: string;
+  subtitle?: string;
+  right?: React.ReactNode;
+  children?: React.ReactNode;
+  onClick?: () => void;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div
+      className="vm-card"
+      onClick={onClick}
+      style={{
+        cursor: onClick ? "pointer" : undefined,
+        ...style,
+      }}
+    >
+      {(title || subtitle || right) && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+            gap: 10,
+            marginBottom: children ? 10 : 0,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            {title && (
+              <div style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.3 }}>
+                {title}
+              </div>
+            )}
+            {subtitle && (
+              <div style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 2 }}>
+                {subtitle}
+              </div>
+            )}
+          </div>
+          {right}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function ListGroup({
+  title,
+  footer,
+  note,
+  children,
+}: {
+  title?: string;
+  footer?: string;
+  note?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      {(title || note) && (
+        <div className="list-group-header">
+          <span>{title}</span>
+          {note && (
+            <span style={{ fontSize: 11.5, color: "var(--muted-fg)", fontWeight: 600 }}>
+              {note}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="list-group-stack">{children}</div>
+      {footer && <div className="list-group-footer">{footer}</div>}
+    </div>
+  );
+}
+
+export function GroupItem({
+  title,
+  detail,
+  icon,
+  trailing,
+  tone,
+  active,
+  disabled,
+  onClick,
+  below,
+}: {
+  title: string;
+  detail?: string;
+  icon?: LucideIcon;
+  trailing?: React.ReactNode;
+  tone?: "warning" | "danger" | "accent" | "success";
+  active?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  below?: React.ReactNode;
+}) {
+  const Icon = icon;
+  const badgeBg =
+    tone === "warning"
+      ? "var(--warning-subtle)"
+      : tone === "danger"
+      ? "var(--danger-subtle)"
+      : tone === "accent"
+      ? "var(--accent-subtle)"
+      : tone === "success"
+      ? "var(--success-subtle)"
+      : active
+      ? "var(--primary-container)"
+      : "var(--surface)";
+  const badgeColor =
+    tone === "warning"
+      ? "var(--on-warning-subtle)"
+      : tone === "danger"
+      ? "var(--on-danger-subtle)"
+      : tone === "accent"
+      ? "var(--on-accent-subtle)"
+      : tone === "success"
+      ? "var(--on-success-subtle)"
+      : active
+      ? "var(--on-primary-container)"
+      : "var(--fg)";
+
+  return (
+    <button
+      className="list-group-item"
+      onClick={disabled ? undefined : onClick}
+      disabled={disabled}
+      style={{ opacity: disabled ? 0.52 : 1, cursor: disabled ? "not-allowed" : onClick ? "pointer" : "default" }}
+    >
+      {Icon && (
+        <span className="theme-badge" style={{ background: badgeBg, color: badgeColor }}>
+          <Icon size={19} />
+        </span>
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 600, fontSize: 14.5 }}>{title}</div>
+        {detail && (
+          <div style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 1 }}>
+            {detail}
+          </div>
+        )}
+        {below}
+      </div>
+      {trailing}
+    </button>
+  );
+}
+
+export function Switch({
+  checked,
+  onChange,
+  disabled,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  return (
+    <span
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      tabIndex={disabled ? -1 : 0}
+      className={`vm-switch ${checked ? "on" : ""}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!disabled) onChange(!checked);
+      }}
+      onKeyDown={(e) => {
+        if (!disabled && (e.key === " " || e.key === "Enter")) {
+          e.preventDefault();
+          onChange(!checked);
+        }
+      }}
+      style={{ opacity: disabled ? 0.45 : 1 }}
+    >
+      <span className="vm-switch-thumb" />
+    </span>
+  );
+}
+
+export function ConnectedChoice<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { id: T; label: string; badge?: number | string }[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="connected-choice">
+      {options.map((o) => {
+        const selected = o.id === value;
+        return (
+          <button
+            key={o.id}
+            className={`connected-choice-btn ${selected ? "selected" : ""}`}
+            onClick={() => onChange(o.id)}
+          >
+            <span>{o.label}</span>
+            {o.badge !== undefined && (
+              <span
+                style={{
+                  fontSize: 11,
+                  padding: "1px 6px",
+                  borderRadius: 999,
+                  background: selected ? "rgba(255,255,255,0.22)" : "var(--surface-high)",
+                }}
+              >
+                {o.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function StatusChip({
+  label,
+  tone = "neutral",
+}: {
+  label: string;
+  tone?: "success" | "warning" | "danger" | "accent" | "lab" | "neutral";
+}) {
+  const styles: Record<string, { bg: string; fg: string }> = {
+    success: { bg: "var(--success-subtle)", fg: "var(--on-success-subtle)" },
+    warning: { bg: "var(--warning-subtle)", fg: "var(--on-warning-subtle)" },
+    danger: { bg: "var(--danger-subtle)", fg: "var(--on-danger-subtle)" },
+    accent: { bg: "var(--accent-subtle)", fg: "var(--on-accent-subtle)" },
+    lab: { bg: "var(--lab-subtle)", fg: "var(--on-lab-subtle)" },
+    neutral: { bg: "var(--surface)", fg: "var(--fg)" },
+  };
+  const s = styles[tone];
+  return (
+    <span className="status-chip nums" style={{ background: s.bg, color: s.fg }}>
+      {label}
+    </span>
+  );
+}
+
+export function AttendanceLine({
+  percent,
+  color,
+  height = 10,
+}: {
+  percent: number;
+  color: string;
+  height?: number;
+}) {
+  return (
+    <div className="progress-track" style={{ height }}>
+      <div
+        className="progress-fill"
+        style={{
+          width: `${Math.min(100, Math.max(0, percent))}%`,
+          background: color,
+        }}
+      />
+      <div className="threshold-marker" style={{ left: "75%" }} title="75% threshold" />
+    </div>
+  );
+}
+
+export function StatTile({
+  value,
+  label,
+  tone = "neutral",
+}: {
+  value: string;
+  label: string;
+  tone?: "success" | "warning" | "danger" | "accent" | "neutral";
+}) {
+  const bg =
+    tone === "success"
+      ? "var(--success-subtle)"
+      : tone === "warning"
+      ? "var(--warning-subtle)"
+      : tone === "danger"
+      ? "var(--danger-subtle)"
+      : tone === "accent"
+      ? "var(--accent-subtle)"
+      : "var(--surface)";
+  const fg =
+    tone === "success"
+      ? "var(--on-success-subtle)"
+      : tone === "warning"
+      ? "var(--on-warning-subtle)"
+      : tone === "danger"
+      ? "var(--on-danger-subtle)"
+      : tone === "accent"
+      ? "var(--on-accent-subtle)"
+      : "var(--fg)";
+
+  return (
+    <div
+      style={{
+        flex: 1,
+        background: bg,
+        color: fg,
+        borderRadius: "calc(16px * var(--corner-scale))",
+        padding: "12px 14px",
+      }}
+    >
+      <div className="nums" style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.1 }}>
+        {value}
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 600, marginTop: 3, opacity: 0.85 }}>{label}</div>
+    </div>
+  );
+}
+
+export function SemesterPickerBar({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const { settings, snapshot } = useApp();
+  if (!settings.semesterPicker) return null;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+      {snapshot.semesters.map((s) => {
+        const active = s.id === value;
+        return (
+          <button
+            key={s.id}
+            onClick={() => onChange(s.id)}
+            style={{
+              padding: "5px 12px",
+              borderRadius: 999,
+              border: `1px solid ${active ? "var(--primary)" : "var(--border)"}`,
+              background: active ? "var(--primary-container)" : "var(--card)",
+              color: active ? "var(--on-primary-container)" : "var(--muted-fg)",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {s.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ModalSheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 14,
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{title}</h2>
+          <button className="icon-btn plain" onClick={onClose} aria-label="Close">
+            <X size={20} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function InsightsDisclaimerDialog() {
+  const { pendingInsightsPrompt, confirmInsightsPrompt, cancelInsightsPrompt } = useApp();
+  const [countdown, setCountdown] = useState(3);
+
+  useEffect(() => {
+    if (!pendingInsightsPrompt) {
+      setCountdown(3);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCountdown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [pendingInsightsPrompt]);
+
+  if (!pendingInsightsPrompt) return null;
+
+  return (
+    <ModalSheet title="Calculated insights" onClose={cancelInsightsPrompt}>
+      <p style={{ margin: "0 0 14px", fontSize: 13.5, color: "var(--muted-fg)" }}>
+        Totals, GPAs, attendance projections, and skip calculators are computed locally from Campus Connect
+        data. They can be inaccurate if faculty post late or holidays shift. Always verify official counts
+        on <strong>info.aec.edu.in/aus</strong>.
+      </p>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+        <button className="vm-btn outline" onClick={cancelInsightsPrompt}>
+          Cancel
+        </button>
+        <button
+          className="vm-btn primary"
+          disabled={countdown > 0}
+          onClick={confirmInsightsPrompt}
+        >
+          <Check size={16} />
+          {countdown > 0 ? `Accept (${countdown}s)` : "Accept"}
+        </button>
+      </div>
+    </ModalSheet>
+  );
+}
+
+export function ToastStack() {
+  const { toasts, dismissToast } = useApp();
+  if (toasts.length === 0) return null;
+  return (
+    <div className="toast-stack">
+      {toasts.map((t) => (
+        <div key={t.id} className="toast-item">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700 }}>{t.title}</div>
+            {t.detail && <div style={{ fontSize: 12, opacity: 0.8 }}>{t.detail}</div>}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            {t.actionLabel && t.onAction && (
+              <button
+                onClick={() => {
+                  t.onAction?.();
+                  dismissToast(t.id);
+                }}
+                style={{
+                  border: "none",
+                  background: "var(--accent)",
+                  color: "#fff",
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {t.actionLabel}
+              </button>
+            )}
+            <button
+              onClick={() => dismissToast(t.id)}
+              style={{ border: "none", background: "transparent", color: "inherit", cursor: "pointer" }}
+              aria-label="Dismiss"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export { ChevronRight, LogOut };

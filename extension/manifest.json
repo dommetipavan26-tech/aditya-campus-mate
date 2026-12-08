@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Aditya Mate — Campus Connect Sync",
+  "version": "1.0.0",
+  "description": "Reads your active Aditya University Campus Connect session (info.aec.edu.in/aus) locally and syncs timetable, attendance, marks, grades, exams & syllabus into Aditya Mate.",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": ["https://info.aec.edu.in/*"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Sync Campus Connect to Aditya Mate",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://info.aec.edu.in/aus/*",
+        "https://info.aec.edu.in/AUS/*"
+      ],
+      "js": ["parser.js", "ausContent.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://*.netlify.app/*",
+        "https://*.vercel.app/*",
+        "https://*.github.io/*"
+      ],
+      "js": ["webBridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

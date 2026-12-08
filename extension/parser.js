@@ -1,0 +1,955 @@
+/**
+ * Read-only Aditya University AUS Campus Connect (info.aec.edu.in/aus) HTML/JSON parser.
+ * Runs inside Chrome Extension content script (window.AdityaMateParser) and Node tests (module.exports).
+ *
+ * Security / Privacy Policy:
+ * - Strictly excludes Aadhaar, bank account, ration card, phone/mobile, parent/guardian details,
+ *   fee receipts/payments, passwords, cookies, and ASP.NET __VIEWSTATE tokens.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) {
+    module.exports = api;
+  }
+  if (root) {
+    root.AdityaMateParser = api;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const SENSITIVE_KEY_RE =
+    /adhar|aadhaar|bank|a\/c|account|ration|mobile|phone|parent|father|mother|guardian|income|address|fee|receipt|password|caste|subcaste|religion|nationality/i;
+
+  const BIO_ALLOWLIST = [
+    [/^admission\.?\s*no$/i, "admissionNo"],
+    [/^(?:roll\s*no|ht\.?\s*no|hall\s*ticket\s*no)$/i, "rollNo"],
+    [/^(?:student\s*)?name$/i, "name"],
+    [/^course$/i, "course"],
+    [/^branch$/i, "branch"],
+    [/^sem(?:ester)?$/i, "semester"],
+    [/^regulation$/i, "regulation"],
+    [/^batch$/i, "batch"],
+    [/^(?:dob|date\s*of\s*birth)$/i, "dob"],
+    [/^gender$/i, "gender"],
+    [/^seat\s*type$/i, "seatType"],
+    [/^entrance\s*type$/i, "entranceType"],
+    [/^transport\s*halt$/i, "transportHalt"],
+    [/^(?:apaar|abc)\s*id(?:\/abc\s*id)?$/i, "apaarId"],
+    [/^(?:college\s*)?e-?mail$/i, "collegeEmail"],
+    [/^(?:joining\s*date|doj)$/i, "joiningDate"],
+  ];
+
+  const STOP_WORDS = new Set(["of", "the", "and", "in", "for", "to", "with", "using", "on", "a", "an"]);
+
+  const ROMAN_MAP = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 };
+
+  function decodeEntities(str) {
+    return String(str || "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&#x27;/gi, "'")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  }
+
+  function stripTags(html) {
+    return decodeEntities(
+      String(html || "")
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<br\s*\/?>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  /**
+   * Finds balanced `<tagName ...>...</tagName>` spans (handles nested tags cleanly).
+   */
+  function findTagBlocks(html, tagName) {
+    const blocks = [];
+    const lower = String(html || "").toLowerCase();
+    const openToken = `<${tagName.toLowerCase()}`;
+    const closeToken = `</${tagName.toLowerCase()}>`;
+    let cursor = 0;
+
+    while (cursor < lower.length) {
+      const start = lower.indexOf(openToken, cursor);
+      if (start === -1) break;
+      const charAfterOpen = lower[start + openToken.length] || "";
+      if (!/[\s>]/.test(charAfterOpen)) {
+        cursor = start + openToken.length;
+        continue;
+      }
+
+      let depth = 0;
+      let scan = start;
+      let end = -1;
+      while (scan < lower.length) {
+        const nextOpen = lower.indexOf(openToken, scan);
+        const nextClose = lower.indexOf(closeToken, scan);
+        if (nextClose === -1) break;
+
+        if (nextOpen !== -1 && nextOpen < nextClose) {
+          const ch = lower[nextOpen + openToken.length] || "";
+          if (/[\s>]/.test(ch)) depth++;
+          scan = nextOpen + openToken.length;
+        } else {
+          depth--;
+          const closeEnd = nextClose + closeToken.length;
+          scan = closeEnd;
+          if (depth <= 0) {
+            end = closeEnd;
+            break;
+          }
+        }
+      }
+
+      if (end === -1) break;
+      blocks.push({
+        start,
+        end,
+        raw: html.slice(start, end),
+      });
+      cursor = end;
+    }
+    return blocks;
+  }
+
+  /**
+   * Returns direct-ish rows inside a <table> block, avoiding swallowing inner nested <table> rows twice.
+   */
+  function extractTableRows(tableHtml) {
+    const inner = String(tableHtml || "")
+      .replace(/^<table[^>]*>/i, "")
+      .replace(/<\/table>$/i, "");
+
+    const directRows = [];
+    const lower = inner.toLowerCase();
+    let tableDepth = 0;
+    let i = 0;
+
+    while (i < inner.length) {
+      if (lower.startsWith("<table", i) && /[\s>]/.test(lower[i + 6] || "")) {
+        tableDepth++;
+        i += 6;
+        continue;
+      }
+      if (lower.startsWith("</table>", i)) {
+        tableDepth = Math.max(0, tableDepth - 1);
+        i += 8;
+        continue;
+      }
+      if (tableDepth === 0 && lower.startsWith("<tr", i) && /[\s>]/.test(lower[i + 3] || "")) {
+        const rowBlocks = findTagBlocks(inner.slice(i), "tr");
+        if (rowBlocks.length > 0 && rowBlocks[0].start === 0) {
+          const rowRaw = rowBlocks[0].raw;
+          const cells = extractRowCells(rowRaw);
+          if (cells.length > 0) directRows.push(cells);
+          i += rowBlocks[0].end;
+          continue;
+        }
+      }
+      i++;
+    }
+    return directRows;
+  }
+
+  function extractRowCells(trHtml) {
+    const cells = [];
+    const cellRe = /<(t[dh])\b[^>]*>([\s\S]*?)<\/\1>/gi;
+    let m;
+    while ((m = cellRe.exec(trHtml)) !== null) {
+      cells.push({
+        tag: m[1].toLowerCase(),
+        raw: m[2],
+        text: stripTags(m[2]),
+      });
+    }
+    return cells;
+  }
+
+  function makeCourseAbbr(name) {
+    const cleaned = String(name || "")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/[^A-Za-z0-9&\s]/g, " ")
+      .trim();
+    if (!cleaned) return "SUB";
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    const significant = words.filter((w) => w === "&" || !STOP_WORDS.has(w.toLowerCase()));
+    const picks = (significant.length > 0 ? significant : words).slice(0, 5);
+    const abbr = picks
+      .map((w) => (w === "&" ? "&" : w[0].toUpperCase()))
+      .join("");
+    return abbr || cleaned.slice(0, 4).toUpperCase();
+  }
+
+  function isLikelyLab(code, name) {
+    return /\b(lab|laboratory|workshop|skill\s*oriented|practical)\b/i.test(name) || /^\d{4}[A-Z]{2,3}L?\d*L$/i.test(code);
+  }
+
+  function splitCodeAndName(raw) {
+    const clean = String(raw || "").trim();
+    const m = clean.match(/^([A-Z0-9]{5,14})\s*[-:]\s*(.+)$/i);
+    if (m) return { code: m[1].trim(), name: m[2].trim() };
+    return { code: clean.slice(0, 10).trim(), name: clean };
+  }
+
+  function splitFacultyIdAndName(raw) {
+    const clean = String(raw || "").trim();
+    const m = clean.match(/^([A-Za-z0-9]+)\s*-\s*(.+)$/);
+    if (m) return { facultyId: m[1].trim(), faculty: m[2].trim() };
+    return { facultyId: "", faculty: clean };
+  }
+
+  function unwrapPageMethodD(rawTextOrJson) {
+    const text = String(rawTextOrJson || "").trim();
+    if (!text) return "";
+    if (text.startsWith("{")) {
+      try {
+        const obj = JSON.parse(text);
+        if (typeof obj.d === "string") return obj.d;
+      } catch {
+        // treat as raw HTML below
+      }
+    }
+    return text;
+  }
+
+  function normalizeDateToIso(dateStr) {
+    const clean = String(dateStr || "").trim();
+    const dmy = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    if (dmy) {
+      const dd = dmy[1].padStart(2, "0");
+      const mm = dmy[2].padStart(2, "0");
+      const yyyy = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    const ymd = clean.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+    if (ymd) {
+      return `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
+    }
+    return "";
+  }
+
+  function semesterNameToId(semText, fallbackIdx) {
+    const m = String(semText || "").match(/\b(VIII|VII|VI|IV|V|III|II|I|\d+)\b/i);
+    if (m) {
+      const token = m[1].toUpperCase();
+      const num = ROMAN_MAP[token] || Number(token);
+      if (num > 0) return `sem_${num}`;
+    }
+    return `sem_${fallbackIdx}`;
+  }
+
+  function parseScoreCell(rawVal) {
+    const txt = String(rawVal || "").trim().toUpperCase();
+    if (!txt || txt === "-" || txt === "--" || txt === "NA" || txt === "N/A") {
+      return { scored: null, status: "Pending" };
+    }
+    if (txt === "AB" || txt === "ABSENT") {
+      return { scored: null, status: "Absent" };
+    }
+    const num = parseFloat(txt);
+    if (Number.isFinite(num)) {
+      return { scored: num, status: "Posted" };
+    }
+    return { scored: null, status: "Pending" };
+  }
+
+  function parseProfileHtml(rawInput) {
+    const html = unwrapPageMethodD(rawInput);
+    const tables = findTagBlocks(html, "table");
+
+    const profile = {};
+    const attendance = [];
+    const gradeSemesters = [];
+    const backlogs = [];
+    const outings = [];
+    const internalMarksParsed = {};
+
+    let semCounter = 1;
+
+    for (const tbl of tables) {
+      const rows = extractTableRows(tbl.raw);
+      if (rows.length === 0) continue;
+
+      const headerTexts = rows[0].map((c) => c.text.toLowerCase());
+      const joinedHeader = headerTexts.join(" | ");
+
+      // 1. Attendance table (Sl.No | Course | Faculty | Held | Attend | %)
+      if (
+        headerTexts.some((h) => h.includes("course")) &&
+        headerTexts.some((h) => h.includes("held")) &&
+        headerTexts.some((h) => h.includes("attend"))
+      ) {
+        const idxSl = headerTexts.findIndex((h) => h.includes("sl") || h.includes("s.no"));
+        const idxCourse = headerTexts.findIndex((h) => h.includes("course") || h.includes("subject"));
+        const idxFaculty = headerTexts.findIndex((h) => h.includes("faculty"));
+        const idxHeld = headerTexts.findIndex((h) => h.includes("held"));
+        const idxAttend = headerTexts.findIndex((h) => h.includes("attend"));
+        const idxPct = headerTexts.findIndex((h) => h.includes("%") || h.includes("per"));
+
+        for (let r = 1; r < rows.length; r++) {
+          const cells = rows[r];
+          const first = (cells[0]?.text || "").toLowerCase();
+          if (first.includes("total") || cells.length < 5) continue;
+
+          const courseRaw = cells[idxCourse >= 0 ? idxCourse : 1]?.text || "";
+          if (!courseRaw || /^total$/i.test(courseRaw)) continue;
+
+          const { code, name } = splitCodeAndName(courseRaw);
+          const { facultyId, faculty } = splitFacultyIdAndName(cells[idxFaculty >= 0 ? idxFaculty : 2]?.text || "");
+          const held = parseInt(cells[idxHeld >= 0 ? idxHeld : 3]?.text || "0", 10) || 0;
+          const attended = parseInt(cells[idxAttend >= 0 ? idxAttend : 4]?.text || "0", 10) || 0;
+          const pctRaw = parseFloat(cells[idxPct >= 0 ? idxPct : 5]?.text || "");
+          const percent = Number.isFinite(pctRaw) ? pctRaw : held > 0 ? Number(((attended / held) * 100).toFixed(2)) : 0;
+          const slNo = parseInt(cells[idxSl >= 0 ? idxSl : 0]?.text || "", 10) || attendance.length + 1;
+
+          attendance.push({
+            slNo,
+            key: `${code}-${slNo}`.toLowerCase().replace(/[^a-z0-9_-]/g, "_"),
+            code,
+            abbr: makeCourseAbbr(name),
+            name,
+            faculty,
+            facultyId,
+            held,
+            attended,
+            percent,
+            isLab: isLikelyLab(code, name),
+            unposted: 0,
+            upcomingRemaining: 0,
+            history: [],
+          });
+        }
+        continue;
+      }
+
+      // 2. Past Semester Grade Card Table
+      if (
+        (joinedHeader.includes("course code") || joinedHeader.includes("sub code")) &&
+        joinedHeader.includes("grade") &&
+        joinedHeader.includes("credit")
+      ) {
+        const beforeChunk = stripTags(html.slice(Math.max(0, tbl.start - 500), tbl.start));
+        const semMatches = [...beforeChunk.matchAll(/((?:VIII|VII|VI|IV|V|III|II|I|\d+(?:st|nd|rd|th)?)\s*Semester|Semester\s*[-:]?\s*(?:VIII|VII|VI|IV|V|III|II|I|\d+))/gi)];
+        const semName = semMatches.length > 0 ? semMatches[semMatches.length - 1][1].replace(/\s+/g, " ").trim() : `Semester ${semCounter}`;
+        const semId = semesterNameToId(semName, semCounter++);
+
+        const idxCode = headerTexts.findIndex((h) => h.includes("code"));
+        const idxName = headerTexts.findIndex((h) => h.includes("name") || h.includes("title"));
+        const idxGrade = headerTexts.findIndex((h) => /^grade$/i.test(h) || (h.includes("grade") && !h.includes("point")));
+        const idxGp = headerTexts.findIndex((h) => h.includes("point") || h === "gp");
+        const idxCred = headerTexts.findIndex((h) => h.includes("credit"));
+        const idxRes = headerTexts.findIndex((h) => h.includes("result") || h.includes("status"));
+        const examMonthHeader = rows[0][3]?.text || "";
+
+        const courses = [];
+        let sgpa = 0;
+        let creditsEarned = 0;
+        let creditsRegistered = 0;
+        let passed = 0;
+        let failed = 0;
+
+        for (let r = 1; r < rows.length; r++) {
+          const cells = rows[r];
+          const rowJoined = cells.map((c) => c.text).join(" ");
+          const sgpaMatch = rowJoined.match(/SGPA\s*[:\-]?\s*(\d+(?:\.\d+)?)/i);
+          if (sgpaMatch) {
+            sgpa = parseFloat(sgpaMatch[1]) || sgpa;
+            continue;
+          }
+          if (cells.length < 6) continue;
+
+          const sNo = parseInt(cells[0]?.text || "", 10);
+          if (!Number.isFinite(sNo)) continue;
+
+          const code = cells[idxCode >= 0 ? idxCode : 1]?.text || "";
+          const name = cells[idxName >= 0 ? idxName : 2]?.text || "";
+          const rawGrade = (cells[idxGrade >= 0 ? idxGrade : 4]?.text || "P").trim().toUpperCase();
+          const grade = ["S", "A", "B", "C", "D", "E", "F", "P"].includes(rawGrade) ? rawGrade : "P";
+          const gradePoint = parseFloat(cells[idxGp >= 0 ? idxGp : 5]?.text || "0") || 0;
+          const credText = cells[idxCred >= 0 ? idxCred : 6]?.text || "0";
+          let actualCredits = 0;
+          let obtainedCredits = 0;
+          if (credText.includes("/")) {
+            const [got, tot] = credText.split("/").map((n) => parseFloat(n) || 0);
+            obtainedCredits = got;
+            actualCredits = tot || got;
+          } else {
+            actualCredits = parseFloat(credText) || 0;
+            obtainedCredits = grade === "F" ? 0 : actualCredits;
+          }
+          const resText = (cells[idxRes >= 0 ? idxRes : cells.length - 1]?.text || "Pass").trim();
+          const status = /fail|\bf\b/i.test(resText) || grade === "F" ? "Fail" : "Pass";
+          if (status === "Pass") passed++;
+          else failed++;
+
+          creditsRegistered += actualCredits;
+          creditsEarned += obtainedCredits;
+
+          courses.push({
+            sNo,
+            semesterName: semName,
+            code,
+            name,
+            grade,
+            gradePoint,
+            actualCredits,
+            obtainedCredits,
+            status,
+            examMonthYear: examMonthHeader && !/course|grade|result/i.test(examMonthHeader) ? examMonthHeader : cells[3]?.text || "",
+          });
+        }
+
+        if (!sgpa) {
+          const afterChunk = stripTags(html.slice(tbl.end, Math.min(html.length, tbl.end + 450)));
+          const afterSgpa = afterChunk.match(/SGPA\s*[:\-]?\s*(\d+(?:\.\d+)?)/i);
+          if (afterSgpa) sgpa = parseFloat(afterSgpa[1]) || 0;
+        }
+
+        if (courses.length > 0 && !gradeSemesters.some((g) => g.semesterId === semId)) {
+          gradeSemesters.push({
+            semesterId: semId,
+            semesterName: semName,
+            sgpa,
+            creditsEarned,
+            creditsRegistered,
+            passed,
+            failed,
+            courses,
+          });
+        }
+        continue;
+      }
+
+      // 3. Internal Marks Matrix inside ShowStudentProfileNew or MarksReport
+      if (
+        headerTexts.some((h) => h.includes("ie-i") || h === "ie1" || h.includes("cie")) &&
+        headerTexts.some((h) => h.includes("exam") || h.includes("subject") || h.includes("course"))
+      ) {
+        const beforeChunk = stripTags(html.slice(Math.max(0, tbl.start - 400), tbl.start));
+        const semMatches = [...beforeChunk.matchAll(/((?:VIII|VII|VI|IV|V|III|II|I|\d+(?:st|nd|rd|th)?)\s*Semester)/gi)];
+        const semId = semMatches.length > 0 ? semesterNameToId(semMatches[semMatches.length - 1][1], 1) : "sem_cur";
+        const parsedMarks = parseInternalMarksMatrixRows(rows, semId);
+        if (parsedMarks.length > 0) {
+          internalMarksParsed[semId] = parsedMarks;
+        }
+        continue;
+      }
+
+      // 4. Overall Summary Table (CGPA / Credits)
+      if (rows.some((r) => r.some((c) => /\bcgpa\b/i.test(c.text)))) {
+        const flatText = rows.map((r) => r.map((c) => c.text).join(" ")).join(" | ");
+        const cgpaM = flatText.match(/CGPA\s*[:\-]?\s*(\d+(?:\.\d+)?)/i);
+        if (cgpaM) profile.cgpa = parseFloat(cgpaM[1]);
+        const credM = flatText.match(/Credits\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?/i);
+        if (credM) {
+          profile.creditsEarned = parseFloat(credM[1]);
+          if (credM[2]) profile.totalCreditsRegistered = parseFloat(credM[2]);
+        }
+        continue;
+      }
+
+      // 5. BIO-DATA Key/Value extraction with strict allowlist & denylist
+      for (const row of rows) {
+        if (row.length < 2) continue;
+        for (let c = 0; c + 1 < row.length; c += 2) {
+          const rawKey = row[c].text.replace(/[:*]+$/g, "").trim();
+          const rawVal = row[c + 1].text.replace(/^[:\-]\s*/, "").trim();
+          if (!rawKey || !rawVal || SENSITIVE_KEY_RE.test(rawKey)) continue;
+          for (const [re, field] of BIO_ALLOWLIST) {
+            if (re.test(rawKey) && !profile[field]) {
+              profile[field] = rawVal;
+              break;
+            }
+          }
+        }
+      }
+
+      // 6. Backlogs Table (if present with rows)
+      if (joinedHeader.includes("backlog") || (joinedHeader.includes("semester") && joinedHeader.includes("subject") && joinedHeader.includes("status"))) {
+        for (let r = 1; r < rows.length; r++) {
+          const cells = rows[r];
+          const txt = cells.map((c) => c.text).join(" ");
+          if (/no\s+backlogs/i.test(txt) || cells.length < 2) continue;
+          const { code, name } = splitCodeAndName(cells[1]?.text || cells[0]?.text || "");
+          if (!code && !name) continue;
+          backlogs.push({
+            code,
+            name,
+            semester: cells[2]?.text || "Previous",
+            status: cells[cells.length - 1]?.text || "Pending",
+          });
+        }
+      }
+    }
+
+    if (profile.cgpa == null && gradeSemesters.length > 0) {
+      let wp = 0;
+      let tc = 0;
+      for (const gs of gradeSemesters) {
+        wp += gs.sgpa * gs.creditsRegistered;
+        tc += gs.creditsRegistered;
+      }
+      if (tc > 0) profile.cgpa = Number((wp / tc).toFixed(2));
+      if (profile.creditsEarned == null) {
+        profile.creditsEarned = gradeSemesters.reduce((acc, g) => acc + g.creditsEarned, 0);
+      }
+      if (profile.totalCreditsRegistered == null) {
+        profile.totalCreditsRegistered = tc;
+      }
+    }
+
+    return { profile, attendance, gradeSemesters, internalMarksParsed, backlogs, outings };
+  }
+
+  function parseInternalMarksMatrixRows(rows, semesterId) {
+    if (!rows || rows.length < 2) return [];
+    const headers = rows[0].map((c) => c.text.trim());
+    const colStart = 1; // col 0 is Exam/Subject
+    const examTitles = headers.slice(colStart);
+
+    const courses = [];
+    for (let r = 1; r < rows.length; r++) {
+      const cells = rows[r];
+      if (cells.length < 2) continue;
+      const subjRaw = cells[0]?.text || "";
+      if (!subjRaw || /^(total|sl\.?no)$/i.test(subjRaw)) continue;
+      const { code, name } = splitCodeAndName(subjRaw);
+      const isLab = isLikelyLab(code, name);
+
+      const assessments = [];
+      for (let c = colStart; c < cells.length && c - colStart < examTitles.length; c++) {
+        const title = examTitles[c - colStart] || `Test ${c}`;
+        const parsed = parseScoreCell(cells[c]?.text);
+        const max = /cie/i.test(title) ? 40 : /ie/i.test(title) ? 30 : 10;
+        const weightage = /cie/i.test(title) ? 40 : /ie/i.test(title) ? 15 : 5;
+        assessments.push({
+          title,
+          scored: parsed.scored,
+          max,
+          weightage,
+          weightedScored: parsed.scored != null ? Number(((parsed.scored / max) * weightage).toFixed(2)) : null,
+          status: parsed.status,
+        });
+      }
+
+      courses.push({
+        semesterId,
+        code,
+        abbr: makeCourseAbbr(name),
+        name,
+        isLab,
+        assessments,
+      });
+    }
+    return courses;
+  }
+
+  function parseMarksReportHtml(html) {
+    const cleanHtml = unwrapPageMethodD(html);
+    const { gradeSemesters, internalMarksParsed } = parseProfileHtml(cleanHtml);
+    return { gradeSemesters, marksBySemester: internalMarksParsed };
+  }
+
+  function parseTimetableHtml(html, attendanceCourses) {
+    const tables = findTagBlocks(html, "table");
+    const target = tables.find((t) => {
+      const rows = extractTableRows(t.raw);
+      if (rows.length === 0) return false;
+      const firstHeader = rows[0].map((c) => c.text.toLowerCase()).join("|");
+      return firstHeader.includes("day") && (firstHeader.includes("1") || firstHeader.includes("09:30"));
+    });
+
+    if (!target) return { slots: [], legendMap: {} };
+
+    // Extract Legend text appearing in the HTML below the timetable grid
+    const afterTableHtml = html.slice(target.end, Math.min(html.length, target.end + 8000));
+    const afterText = decodeEntities(
+      afterTableHtml
+        .replace(/<\/(?:p|div|li|tr|br)\s*>/gi, "\n")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<[^>]+>/g, " ")
+    );
+
+    const legendMap = {};
+    for (const rawLine of afterText.split(/\r?\n/)) {
+      const line = rawLine.replace(/\s+/g, " ").trim();
+      if (!line) continue;
+      // Pattern: "Theory Of Computation(TOC), DR. PHANI SRIDHAR ADDEPALLI- | Building, Room"
+      const m = line.match(/^(.+?)\(([A-Za-z0-9&\-\+\/]{2,12})\)\s*,\s*([^|]+?)(?:\|\s*(.*))?$/);
+      if (m) {
+        const courseName = m[1].trim();
+        const abbr = m[2].trim();
+        const faculty = m[3].replace(/-\s*$/, "").trim();
+        const venueRaw = (m[4] || "").trim();
+        let building = "";
+        let room = "";
+        if (venueRaw && venueRaw !== "-") {
+          const parts = venueRaw.split(",").map((s) => s.trim()).filter(Boolean);
+          building = parts[0] || "";
+          room = parts.slice(1).join(", ");
+        }
+        legendMap[abbr.toUpperCase()] = { abbr, courseName, faculty, building, room };
+      }
+    }
+
+    const attList = Array.isArray(attendanceCourses) ? attendanceCourses : [];
+    const findAttendanceMatch = (abbr, courseName) => {
+      const lowerName = (courseName || "").toLowerCase();
+      const upperAbbr = (abbr || "").toUpperCase();
+      return (
+        attList.find((c) => c.abbr.toUpperCase() === upperAbbr) ||
+        attList.find((c) => lowerName && c.name.toLowerCase() === lowerName) ||
+        attList.find((c) => lowerName && (c.name.toLowerCase().includes(lowerName) || lowerName.includes(c.name.toLowerCase())))
+      );
+    };
+
+    const DAY_ALIASES = {
+      mon: "Mon",
+      monday: "Mon",
+      tue: "Tue",
+      tuesday: "Tue",
+      wed: "Wed",
+      wednesday: "Wed",
+      thu: "Thu",
+      thursday: "Thu",
+      fri: "Fri",
+      friday: "Fri",
+      sat: "Sat",
+      saturday: "Sat",
+    };
+
+    const rows = extractTableRows(target.raw);
+    const slots = [];
+    for (let r = 1; r < rows.length; r++) {
+      const cells = rows[r];
+      if (cells.length < 2) continue;
+      const dayKey = cells[0].text.toLowerCase().replace(/[^a-z]/g, "");
+      const day = DAY_ALIASES[dayKey];
+      if (!day) continue;
+
+      for (let p = 1; p < cells.length && p <= 7; p++) {
+        let cellText = cells[p].text
+          .replace(/^\d{1,2}:\d{2}\s*(?:AM|PM)?\s*-\s*\d{1,2}:\d{2}\s*(?:AM|PM)?\s*/i, "")
+          .trim();
+        if (!cellText || cellText === "-" || /^free$/i.test(cellText)) continue;
+
+        const abbr = cellText.split(/\s+/)[0].trim();
+        const legend = legendMap[abbr.toUpperCase()] || legendMap[abbr];
+        const attMatch = findAttendanceMatch(abbr, legend?.courseName);
+        const courseName = legend?.courseName || attMatch?.name || abbr;
+        const courseCode = attMatch?.code || abbr;
+        const faculty = legend?.faculty || attMatch?.faculty || "";
+        const isLab = isLikelyLab(courseCode, courseName) || /\bLAB\b/i.test(cellText);
+
+        slots.push({
+          day,
+          period: p,
+          abbr,
+          courseCode,
+          courseName,
+          faculty,
+          building: legend?.building || "",
+          room: legend?.room || "",
+          isLab,
+        });
+      }
+    }
+
+    return { slots, legendMap };
+  }
+
+  function parseCourseRegistrationHtml(html) {
+    const tables = findTagBlocks(html, "table");
+    const courses = [];
+    for (const tbl of tables) {
+      const rows = extractTableRows(tbl.raw);
+      if (rows.length < 2) continue;
+      const headers = rows[0].map((c) => c.text.toLowerCase());
+      if (!headers.some((h) => h.includes("code")) || !headers.some((h) => h.includes("credit"))) continue;
+
+      const idxCode = headers.findIndex((h) => h.includes("code"));
+      let idxName = headers.findIndex((h, idx) => idx !== idxCode && (h.includes("name") || h.includes("title")));
+      if (idxName === -1) idxName = headers.findIndex((h, idx) => idx !== idxCode && h.includes("course"));
+      const idxCred = headers.findIndex((h) => h.includes("credit"));
+
+      for (let r = 1; r < rows.length; r++) {
+        const cells = rows[r];
+        if (cells.length < 3) continue;
+        const code = cells[idxCode >= 0 ? idxCode : 1]?.text.trim();
+        const name = cells[idxName >= 0 ? idxName : 2]?.text.trim();
+        const credits = parseFloat(cells[idxCred >= 0 ? idxCred : 3]?.text || "0") || 0;
+        if (!code || !name || /^(total|s\.?no)$/i.test(code)) continue;
+        courses.push({ code, name, credits });
+      }
+    }
+    return courses;
+  }
+
+  function parseSyllabusHtml(html, baseOrigin) {
+    const originBase = baseOrigin || "https://info.aec.edu.in/aus/";
+    const links = [];
+    const anchorRe = /<a\b[^>]*href=["']([^"']*download_files\.ashx[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = anchorRe.exec(html)) !== null) {
+      let href = decodeEntities(m[1]).trim();
+      try {
+        href = new URL(href, originBase).toString();
+      } catch {
+        // keep relative fallback if invalid
+      }
+      const label = stripTags(m[2]);
+      links.push({ url: href, label });
+    }
+    return links;
+  }
+
+  function parseLessonPlanHtml(html) {
+    const subjects = [];
+    const optRe = /<option\b[^>]*value=["']([^"']*)["'][^>]*>([\s\S]*?)<\/option>/gi;
+    let m;
+    while ((m = optRe.exec(html)) !== null) {
+      const val = m[1].trim();
+      const label = stripTags(m[2]);
+      if (!val || /select/i.test(label)) continue;
+      subjects.push({ id: val, label });
+    }
+    return { subjects };
+  }
+
+  function parseCalendarHtml(html) {
+    const tables = findTagBlocks(html, "table");
+    const events = [];
+
+    for (const tbl of tables) {
+      const rows = extractTableRows(tbl.raw);
+      if (rows.length < 2) continue;
+      const headers = rows[0].map((c) => c.text.toLowerCase());
+      if (!headers.some((h) => h.includes("date"))) continue;
+
+      const idxStart = headers.findIndex((h) => h.includes("start") || h.includes("from") || h.includes("date"));
+      const idxEnd = headers.findIndex((h, idx) => idx !== idxStart && (h.includes("end") || h.includes("to")));
+      const idxTitle = headers.findIndex((h) => h.includes("desc") || h.includes("particular") || h.includes("event") || h.includes("title"));
+
+      for (let r = 1; r < rows.length; r++) {
+        const cells = rows[r];
+        if (cells.length < 2) continue;
+        const startRaw = cells[idxStart >= 0 ? idxStart : 1]?.text || "";
+        const endRaw = idxEnd >= 0 ? cells[idxEnd]?.text || "" : "";
+        const date = normalizeDateToIso(startRaw);
+        if (!date) continue;
+        const endDate = normalizeDateToIso(endRaw);
+        const title = (idxTitle >= 0 ? cells[idxTitle]?.text : cells[cells.length - 1]?.text) || "Academic Event";
+
+        let kind = "event";
+        if (/holiday|pongal|sankranti|republic|independence|dussehra|diwali|vacation|christmas/i.test(title)) {
+          kind = "holiday";
+        } else if (/lab.*exam|practical.*exam|external\s*lab/i.test(title)) {
+          kind = "lab_exam";
+        } else if (/mid|exam|spell|semester\s*end/i.test(title)) {
+          kind = "exam";
+        } else if (/commencement|reopen|begin/i.test(title)) {
+          kind = "start";
+        } else if (/last\s*instruction|closure/i.test(title)) {
+          kind = "end";
+        }
+
+        events.push({
+          date,
+          ...(endDate && endDate !== date ? { endDate } : {}),
+          kind,
+          title,
+        });
+      }
+    }
+
+    const sortedDates = events.map((e) => e.date).sort();
+    const calendarRange = {
+      start: sortedDates[0] || "",
+      end: sortedDates[sortedDates.length - 1] || "",
+    };
+    return { calendarRange, calendarEvents: events };
+  }
+
+  function parseExamScheduleResponse(statusCode, bodyText) {
+    if (statusCode === 401 || statusCode === 403) {
+      return { examScheduleBlocked401: true, exams: [] };
+    }
+    const inner = unwrapPageMethodD(bodyText);
+    if (!inner || /no\s+data|not\s+published/i.test(stripTags(inner))) {
+      return { examScheduleBlocked401: false, exams: [] };
+    }
+    const tables = findTagBlocks(inner, "table");
+    const exams = [];
+    for (const tbl of tables) {
+      const rows = extractTableRows(tbl.raw);
+      if (rows.length < 2) continue;
+      for (let r = 1; r < rows.length; r++) {
+        const cells = rows[r];
+        if (cells.length < 4) continue;
+        const { code, name } = splitCodeAndName(cells[1]?.text || cells[0]?.text || "");
+        const date = normalizeDateToIso(cells[2]?.text || "") || null;
+        const timeText = cells[3]?.text || "";
+        const session = /\b(AN|PM|afternoon|02:00)\b/i.test(timeText) ? "AN" : "FN";
+        exams.push({
+          key: `ex-${code}-${r}`,
+          examType: /mid|ie/i.test(cells[0]?.text || "") ? "IE-I" : "Sem End",
+          semesterName: "Current",
+          code,
+          name,
+          date,
+          session,
+          time: timeText || "09:30 AM - 12:30 PM",
+          reporting: "09:00 AM",
+          venue: cells[4]?.text || "AUS Exam Block",
+          seat: cells[5]?.text || "-",
+        });
+      }
+    }
+    return { examScheduleBlocked401: false, exams };
+  }
+
+  function parseHallTicketHtml(html, profile) {
+    const hallTickets = [];
+    const optRe = /<option\b[^>]*value=["']([^"']+)["'][^>]*>([\s\S]*?)<\/option>/gi;
+    let m;
+    while ((m = optRe.exec(html)) !== null) {
+      const id = m[1].trim();
+      const title = stripTags(m[2]);
+      if (!id || id === "0" || /select/i.test(title)) continue;
+      hallTickets.push({
+        id: `ht-${id}`,
+        programTitle: title,
+        studentName: profile?.name || "Student",
+        rollNo: profile?.rollNo || "",
+        branch: profile?.branch || "",
+        center: "Aditya University, Surampalem",
+        available: true,
+        papers: [],
+      });
+    }
+    return hallTickets;
+  }
+
+  function assembleLiveSyncPayload(parts) {
+    const profilePart = parts.profileResult || {};
+    const attendance = profilePart.attendance || [];
+    const ttResult = parts.timetableResult || { slots: [], legendMap: {} };
+
+    // Cross-enrich attendance abbreviations with official timetable legend abbreviations
+    const enrichedAttendance = attendance.map((att) => {
+      for (const legend of Object.values(ttResult.legendMap || {})) {
+        if (legend.courseName.toLowerCase() === att.name.toLowerCase()) {
+          return { ...att, abbr: legend.abbr };
+        }
+      }
+      return att;
+    });
+
+    const regCourses = parts.registeredCourses || [];
+    const syllabusLinks = parts.syllabusLinks || [];
+    const regulation = profilePart.profile?.regulation || "R23";
+
+    const courseMap = new Map();
+    for (const reg of regCourses) {
+      const attMatch = enrichedAttendance.find((a) => a.code.toLowerCase() === reg.code.toLowerCase());
+      const legendMatch = Object.values(ttResult.legendMap || {}).find(
+        (l) => l.courseName.toLowerCase() === reg.name.toLowerCase()
+      );
+      const linkMatch = syllabusLinks.find(
+        (s) =>
+          s.label.toLowerCase().includes(reg.code.toLowerCase()) ||
+          s.label.toLowerCase().includes(reg.name.toLowerCase())
+      );
+      courseMap.set(reg.code, {
+        code: reg.code,
+        abbr: legendMatch?.abbr || attMatch?.abbr || makeCourseAbbr(reg.name),
+        name: reg.name,
+        credits: reg.credits,
+        faculty: attMatch?.faculty || legendMatch?.faculty || "",
+        room: legendMatch ? [legendMatch.building, legendMatch.room].filter(Boolean).join(", ") : "",
+        regulation,
+        downloadUrl: linkMatch?.url || syllabusLinks[0]?.url || "https://info.aec.edu.in/aus/academics/syllabusdownload.aspx?scrid=36",
+        units: [],
+        lessonPlan: [],
+      });
+    }
+
+    // Ensure every attendance subject also exists in SyllabusCourse list
+    for (const att of enrichedAttendance) {
+      if (!courseMap.has(att.code)) {
+        const legendMatch = Object.values(ttResult.legendMap || {}).find(
+          (l) => l.abbr.toUpperCase() === att.abbr.toUpperCase()
+        );
+        courseMap.set(att.code, {
+          code: att.code,
+          abbr: att.abbr,
+          name: att.name,
+          credits: att.isLab ? 1.5 : 3,
+          faculty: att.faculty || legendMatch?.faculty || "",
+          room: legendMatch ? [legendMatch.building, legendMatch.room].filter(Boolean).join(", ") : "",
+          regulation,
+          downloadUrl: syllabusLinks[0]?.url || "https://info.aec.edu.in/aus/academics/syllabusdownload.aspx?scrid=36",
+          units: [],
+          lessonPlan: [],
+        });
+      }
+    }
+
+    const marksFromReport = parts.marksResult?.marksBySemester || {};
+    const marksMerged = {
+      ...(profilePart.internalMarksParsed || {}),
+      ...marksFromReport,
+    };
+
+    const gradeSemesters =
+      (profilePart.gradeSemesters || []).length >= (parts.marksResult?.gradeSemesters || []).length
+        ? profilePart.gradeSemesters || []
+        : parts.marksResult?.gradeSemesters || [];
+
+    return {
+      schema: 1,
+      syncedAt: parts.syncedAt || new Date().toISOString(),
+      portalUrl: parts.portalUrl || "https://info.aec.edu.in/aus/StudentMaster.aspx",
+      profile: profilePart.profile || {},
+      attendance: enrichedAttendance,
+      timetable: ttResult.slots || [],
+      courses: Array.from(courseMap.values()),
+      gradeSemesters,
+      marksBySemester: marksMerged,
+      calendarRange: parts.calendarResult?.calendarRange || { start: "", end: "" },
+      calendarEvents: parts.calendarResult?.calendarEvents || [],
+      examScheduleBlocked401: Boolean(parts.examResult?.examScheduleBlocked401),
+      exams: parts.examResult?.exams || [],
+      hallTickets: parts.hallTickets || [],
+      backlogs: profilePart.backlogs || [],
+      outings: profilePart.outings || [],
+      syncLog: parts.syncLog || [],
+    };
+  }
+
+  return {
+    stripTags,
+    decodeEntities,
+    findTagBlocks,
+    extractTableRows,
+    makeCourseAbbr,
+    parseProfileHtml,
+    parseMarksReportHtml,
+    parseTimetableHtml,
+    parseCourseRegistrationHtml,
+    parseSyllabusHtml,
+    parseLessonPlanHtml,
+    parseCalendarHtml,
+    parseExamScheduleResponse,
+    parseHallTicketHtml,
+    assembleLiveSyncPayload,
+  };
+});

@@ -1,0 +1,232 @@
+import { Monitor, Moon, Palette, RefreshCw, Smartphone, Sun } from "lucide-react";
+import { DESIGN_PRESETS } from "./design/designSystem";
+import { AppProvider, useApp } from "./state/appStore";
+import {
+  AtmosphereLayer,
+  FloatingNavBar,
+  InsightsDisclaimerDialog,
+  LiveUpdatesBanner,
+  ToastStack,
+} from "./components/DesignPrimitives";
+import { TimetableScreen } from "./screens/TimetableScreen";
+import { AttendanceScreen } from "./screens/AttendanceScreen";
+import { ExamsScreen, GradesScreen, MarksScreen, SyllabusScreen } from "./screens/AcademicScreens";
+import { CalendarScreen, OutingsScreen, ProfileScreen } from "./screens/CampusProfileScreens";
+import {
+  MoreScreen,
+  SettingsAdvancedScreen,
+  SettingsAppearanceScreen,
+  SettingsInsightsScreen,
+  SettingsNotificationsScreen,
+  SettingsScreen,
+} from "./screens/MoreAndSettingsScreens";
+import {
+  AboutScreen,
+  DeveloperScreen,
+  InboxScreen,
+  InspectorScreen,
+  SandboxScreen,
+  TabsScreen,
+  ThemeStudioScreen,
+  WrappedScreen,
+} from "./screens/CustomizationAndToolsScreens";
+
+function TestingWorkbenchRibbon() {
+  const { settings, updateSettings, pushScreen, refreshAll, refreshing, livePayload, clearLiveSyncPayload } = useApp();
+  const curPreset = settings.designConfig.presetId;
+
+  return (
+    <div className="test-ribbon no-print">
+      <div className="test-ribbon-group">
+        <span className="hide-on-mobile" style={{ fontWeight: 800, fontSize: 13 }}>Aditya Mate · Testing Preview</span>
+        <button
+          className={`test-pill-btn ${settings.snapshotId === "midsem" ? "active" : ""}`}
+          onClick={() => updateSettings({ snapshotId: "midsem" })}
+          title="Rich test data with posted IE-I marks, attendance buffers, and exams"
+        >
+          Mid-Sem Snapshot
+        </button>
+        <button
+          className={`test-pill-btn ${settings.snapshotId === "day1" ? "active" : ""}`}
+          onClick={() => updateSettings({ snapshotId: "day1" })}
+          title="Day-1 Dec 8, 2026 state observed on info.aec.edu.in/aus"
+        >
+          Day-1 Mirror
+        </button>
+        {livePayload ? (
+          <>
+            <button
+              className={`test-pill-btn ${settings.snapshotId === "live" ? "active" : ""}`}
+              onClick={() => updateSettings({ snapshotId: "live" })}
+              title={`Synced ${new Date(livePayload.syncedAt).toLocaleString()}`}
+            >
+              Live · {livePayload.profile.rollNo || "AUS"}
+            </button>
+            <button
+              className="test-pill-btn"
+              onClick={clearLiveSyncPayload}
+              title="Clear stored live sync payload"
+            >
+              Clear Live
+            </button>
+          </>
+        ) : (
+          <button
+            className="test-pill-btn"
+            onClick={() => pushScreen("sandbox")}
+            title="Sync real student data via the Chrome extension or paste JSON"
+          >
+            Connect Live Sync
+          </button>
+        )}
+      </div>
+
+      <div className="test-ribbon-group">
+        <select
+          aria-label="Quick theme style"
+          value={DESIGN_PRESETS.some((p) => p.id === curPreset) ? curPreset : "custom"}
+          onChange={(e) => {
+            const preset = DESIGN_PRESETS.find((p) => p.id === e.target.value);
+            if (preset) {
+              updateSettings((prev) => ({
+                ...prev,
+                designConfig: { ...preset.config, savedPresets: prev.designConfig.savedPresets },
+              }));
+            }
+          }}
+          style={{
+            padding: "5px 10px",
+            borderRadius: 999,
+            border: "1px solid var(--border)",
+            background: "var(--card)",
+            color: "var(--fg)",
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          {DESIGN_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              Theme: {p.label}
+            </option>
+          ))}
+          {!DESIGN_PRESETS.some((p) => p.id === curPreset) && <option value="custom">Theme: Custom</option>}
+        </select>
+
+        <button
+          className="test-pill-btn"
+          onClick={() =>
+            updateSettings({ themeMode: settings.themeMode === "dark" ? "light" : "dark" })
+          }
+          title="Toggle Dark / Light"
+        >
+          {settings.themeMode === "dark" ? <Sun size={13} /> : <Moon size={13} />}
+          {settings.themeMode === "dark" ? "Light" : "Dark"}
+        </button>
+
+        <button
+          className="test-pill-btn"
+          onClick={() => pushScreen("theme_studio")}
+        >
+          <Palette size={13} /> Theme Studio
+        </button>
+
+        <button
+          className="test-pill-btn hide-on-mobile"
+          onClick={() =>
+            updateSettings({ previewShell: settings.previewShell === "phone" ? "desktop" : "phone" })
+          }
+          title="Switch between Android Phone Frame and Desktop Wide View"
+        >
+          {settings.previewShell === "phone" ? <Monitor size={13} /> : <Smartphone size={13} />}
+          {settings.previewShell === "phone" ? "Wide" : "Phone"}
+        </button>
+
+        <button className="test-pill-btn" onClick={refreshAll} disabled={refreshing}>
+          <RefreshCw size={13} /> Sync
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ActiveScreen() {
+  const { currentScreen } = useApp();
+  switch (currentScreen) {
+    case "timetable":
+      return <TimetableScreen />;
+    case "attendance":
+      return <AttendanceScreen />;
+    case "syllabus":
+      return <SyllabusScreen />;
+    case "exams":
+      return <ExamsScreen />;
+    case "marks":
+      return <MarksScreen />;
+    case "grades":
+      return <GradesScreen />;
+    case "calendar":
+      return <CalendarScreen />;
+    case "outings":
+      return <OutingsScreen />;
+    case "profile":
+      return <ProfileScreen />;
+    case "more":
+      return <MoreScreen />;
+    case "settings":
+      return <SettingsScreen />;
+    case "settings_notifications":
+      return <SettingsNotificationsScreen />;
+    case "settings_appearance":
+      return <SettingsAppearanceScreen />;
+    case "settings_insights":
+      return <SettingsInsightsScreen />;
+    case "settings_advanced":
+      return <SettingsAdvancedScreen />;
+    case "theme_studio":
+      return <ThemeStudioScreen />;
+    case "tabs":
+      return <TabsScreen />;
+    case "inbox":
+      return <InboxScreen />;
+    case "wrapped":
+      return <WrappedScreen />;
+    case "inspector":
+      return <InspectorScreen />;
+    case "developer":
+      return <DeveloperScreen />;
+    case "about":
+      return <AboutScreen />;
+    case "sandbox":
+      return <SandboxScreen />;
+    default:
+      return <TimetableScreen />;
+  }
+}
+
+function ShellLayout() {
+  const { settings } = useApp();
+
+  return (
+    <>
+      <TestingWorkbenchRibbon />
+      <main className="app-stage">
+        <div className={`app-shell ${settings.previewShell === "desktop" ? "desktop" : ""}`}>
+          <AtmosphereLayer />
+          <ActiveScreen />
+          <LiveUpdatesBanner />
+          <FloatingNavBar />
+          <ToastStack />
+          <InsightsDisclaimerDialog />
+        </div>
+      </main>
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <ShellLayout />
+    </AppProvider>
+  );
+}

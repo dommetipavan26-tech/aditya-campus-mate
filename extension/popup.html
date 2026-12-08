@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aditya Mate Sync</title>
+    <style>
+      :root {
+        --bg: #fbf9f9;
+        --card: #ffffff;
+        --fg: #1b1c1c;
+        --muted: #52555a;
+        --border: #d6d5d5;
+        --accent: #4f46e5;
+        --accent-bg: #eef2ff;
+        --success: #15803d;
+        --success-bg: #dcfce7;
+        --danger: #be123c;
+        --danger-bg: #ffe4e6;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121215;
+          --card: #1c1c22;
+          --fg: #f4f4f6;
+          --muted: #a1a1aa;
+          --border: #2e2e36;
+          --accent: #818cf8;
+          --accent-bg: #232248;
+          --success: #4ade80;
+          --success-bg: #123320;
+          --danger: #fb7185;
+          --danger-bg: #3b121c;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        width: 340px;
+        padding: 14px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 12px;
+        margin-bottom: 10px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 800;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      label {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      input[type="url"] {
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--fg);
+        font-size: 12.5px;
+      }
+      .btn {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid transparent;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: #ffffff;
+      }
+      .btn-primary:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      .btn-outline {
+        background: transparent;
+        border-color: var(--border);
+        color: var(--fg);
+      }
+      .btn-danger {
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        margin-top: 6px;
+      }
+      .pill-ok { background: var(--success-bg); color: var(--success); }
+      .pill-warn { background: var(--accent-bg); color: var(--accent); }
+      .pill-err { background: var(--danger-bg); color: var(--danger); }
+      .status-box {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--muted);
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Aditya Mate Sync</h1>
+      <div class="muted">Path-2 Local Browser Bridge (info.aec.edu.in/aus)</div>
+      <span id="portalBadge" class="pill pill-warn">Checking open Campus Connect tab...</span>
+    </div>
+
+    <div class="card">
+      <label for="targetUrl">Aditya Mate Web App URL</label>
+      <input id="targetUrl" type="url" placeholder="http://localhost:5173/" />
+      <div class="muted" style="margin-top: 4px;">
+        Use http://localhost:5173/ or your friend's URL. For mobile transfer, use Download .json below.
+      </div>
+    </div>
+
+    <div class="card">
+      <button id="syncOpenBtn" class="btn btn-primary">Sync Live Data &amp; Open App</button>
+      <div class="row">
+        <button id="copyJsonBtn" class="btn btn-outline">Copy JSON</button>
+        <button id="downloadJsonBtn" class="btn btn-outline">Download .json</button>
+      </div>
+      <div class="row">
+        <button id="clearBtn" class="btn btn-danger">Clear Saved Sync</button>
+      </div>
+      <div id="statusMsg" class="status-box"></div>
+    </div>
+
+    <div class="muted" style="font-size: 11px; text-align: center;">
+      100% local · Never scrapes passwords, cookies, fees, Aadhaar, bank A/C or phone numbers.
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

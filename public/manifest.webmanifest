@@ -1,0 +1,24 @@
+{
+  "name": "Aditya Mate — Campus Connect",
+  "short_name": "Aditya Mate",
+  "description": "Aditya University student companion for timetable, attendance, marks, grades, exams & syllabus.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fbf9f9",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
