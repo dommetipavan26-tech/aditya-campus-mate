@@ -18,7 +18,7 @@ Connects your active browser session on **Aditya University Campus Connect** (`h
 2. Once logged into `StudentMaster.aspx`, either:
    - Click the floating **"Sync to Aditya Mate"** button in the bottom-right corner, **OR**
    - Click the **Aditya Mate Sync** toolbar icon → **"Sync Live Data & Open App"**.
-3. Your live timetable, attendance, internal marks, past grade cards/CGPA, academic calendar, registered syllabus, hall tickets, and backlogs load straight into `http://localhost:5173/` (or your configured Aditya Mate URL).
+3. Your live timetable, attendance, internal marks, past grade cards/CGPA, academic calendar, registered syllabus, hall tickets, and backlogs load straight into `https://dommetipavan26-tech.github.io/aditya-campus-mate/` (or `http://localhost:5173/` when switching target in the popup).
 
 ## Multi-Day Mobile Testing Workflow
 - **Direct on Android:** Kiwi Browser or Edge Canary supports Chrome MV3 extensions natively.

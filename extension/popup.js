@@ -1,8 +1,12 @@
 (function () {
   "use strict";
 
-  const DEFAULT_URL = "http://localhost:5173/";
+  const GITHUB_PAGES_URL = "https://dommetipavan26-tech.github.io/aditya-campus-mate/";
+  const LOCAL_DEV_URL = "http://localhost:5173/";
+  const DEFAULT_URL = GITHUB_PAGES_URL;
   const targetInput = document.getElementById("targetUrl");
+  const presetGithubBtn = document.getElementById("presetGithubBtn");
+  const presetLocalBtn = document.getElementById("presetLocalBtn");
   const portalBadge = document.getElementById("portalBadge");
   const syncOpenBtn = document.getElementById("syncOpenBtn");
   const copyJsonBtn = document.getElementById("copyJsonBtn");
@@ -48,6 +52,18 @@
   targetInput.addEventListener("change", () => {
     const val = targetInput.value.trim() || DEFAULT_URL;
     chrome.storage.local.set({ adityaMateTargetUrl: val });
+  });
+
+  presetGithubBtn?.addEventListener("click", () => {
+    targetInput.value = GITHUB_PAGES_URL;
+    chrome.storage.local.set({ adityaMateTargetUrl: GITHUB_PAGES_URL });
+    setStatus("Target set to GitHub Pages live URL.");
+  });
+
+  presetLocalBtn?.addEventListener("click", () => {
+    targetInput.value = LOCAL_DEV_URL;
+    chrome.storage.local.set({ adityaMateTargetUrl: LOCAL_DEV_URL });
+    setStatus("Target set to localhost:5173 preview.");
   });
 
   findPortalTab(({ authenticated, loginTab }) => {

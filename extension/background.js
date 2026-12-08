@@ -1,7 +1,7 @@
 /**
  * Background MV3 service worker for Aditya Mate — Campus Connect Sync.
  */
-const DEFAULT_TARGET_URL = "http://localhost:5173/";
+const DEFAULT_TARGET_URL = "https://dommetipavan26-tech.github.io/aditya-campus-mate/";
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === "ADITYA_MATE_SAVE_AND_OPEN") {

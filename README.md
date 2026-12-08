@@ -1,5 +1,7 @@
 # Aditya Mate — Campus Connect Testing App
 
+Live preview: **https://dommetipavan26-tech.github.io/aditya-campus-mate/**
+
 Material 3 Expressive student companion for **Aditya University (`info.aec.edu.in/aus`)**, inspired by [`itsAster0/vitap-mate`](https://github.com/itsAster0/vitap-mate).
 
 ## Student-Focused Features
