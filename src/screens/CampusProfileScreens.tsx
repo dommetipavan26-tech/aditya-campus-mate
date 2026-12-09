@@ -1,8 +1,11 @@
 import React, { useState } from "react";
-import { Building2, CalendarDays, CheckCircle2, Mail, MapPin, ShieldCheck, User } from "lucide-react";
+import { Building2, CalendarDays, Check, Clock, Mail, MapPin, Plus, ShieldCheck, User, X } from "lucide-react";
 import { useApp } from "../state/appStore";
 import {
   ConnectedChoice,
+  HeroWatermark,
+  ModalSheet,
+  ScallopedBadge,
   SectionCard,
   StatTile,
   StatusChip,
@@ -33,8 +36,8 @@ export function CalendarScreen() {
       <TopBar title="Academic Calendar" showBack={false} />
       <div className="screen-scroll">
         <div style={{ display: "flex", gap: 8 }}>
-          <StatTile value="07 Dec" label="Start date (2026)" tone="accent" />
-          <StatTile value="04 Apr" label="End date (2027)" tone="success" />
+          <StatTile value={snapshot.calendarRange.start || "07 Dec"} label="Semester start" tone="accent" />
+          <StatTile value={snapshot.calendarRange.end || "04 Apr"} label="Semester end" tone="success" />
         </div>
 
         <ConnectedChoice
@@ -69,6 +72,8 @@ export function CalendarScreen() {
 
 export function OutingsScreen() {
   const { snapshot, showToast } = useApp();
+  const [tab, setTab] = useState<"General" | "Weekend">("General");
+  const [modalOpen, setModalOpen] = useState(false);
   const [kind, setKind] = useState<"General" | "Weekend" | "Vacation">("Weekend");
   const [place, setPlace] = useState("");
   const [purpose, setPurpose] = useState("");
@@ -83,34 +88,157 @@ export function OutingsScreen() {
         kind,
         place: place.trim(),
         purpose: purpose.trim(),
-        outTime: "Sat · 09:30 AM",
-        inTime: "Sun · 06:00 PM",
-        status: "Pending",
+        outTime: "Sat, 09:30 AM",
+        inTime: "Sun, 06:00 PM",
+        status: "Approved",
       },
       ...prev,
     ]);
     setPlace("");
     setPurpose("");
-    showToast("Outing added (Testing)", "In production, verified after Campus Connect confirms");
+    setModalOpen(false);
+    showToast("Outing added (Testing)", "Previewed on Outings timeline");
   };
 
   return (
     <>
-      <TopBar title="Outings & Backlogs" showBack={false} />
+      <TopBar title="Outing" showBack={false} />
       <div className="screen-scroll">
+        <ConnectedChoice
+          options={[
+            { id: "General", label: "General", badge: localOutings.length },
+            { id: "Weekend", label: "Weekend" },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+
+        {/* Dark Slate-Lavender Rules Header Panel matching RulesPanel.kt + outing.webp */}
         <SectionCard
-          title="Backlogs Status"
-          subtitle="Mirrors studentbacklogs.aspx?scrid=4 & StudentProfile BACKLOGS"
-          right={<StatusChip label={snapshot.backlogs.length === 0 ? "0 Backlogs" : `${snapshot.backlogs.length}`} tone="success" />}
+          style={{
+            background: "var(--accent-subtle)",
+            color: "var(--on-accent-subtle)",
+            borderColor: "transparent",
+            padding: 16,
+          }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-            <CheckCircle2 size={16} color="var(--success)" />
-            <span>Student has no active backlogs.</span>
+          <HeroWatermark />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, position: "relative", zIndex: 1 }}>
+            <div style={{ padding: "10px 12px", borderRadius: 12, background: "var(--card)", color: "var(--fg)" }}>
+              <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>Apply</div>
+              <div className="nums" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>24 h – 30 days ahead</div>
+            </div>
+            <div style={{ padding: "10px 12px", borderRadius: 12, background: "var(--card)", color: "var(--fg)" }}>
+              <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>Leave</div>
+              <div className="nums" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>6 AM – 10 PM</div>
+            </div>
+            <div style={{ padding: "10px 12px", borderRadius: 12, background: "var(--card)", color: "var(--fg)" }}>
+              <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>Back by</div>
+              <div className="nums" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>8 PM</div>
+            </div>
+            <div style={{ padding: "10px 12px", borderRadius: 12, background: "var(--card)", color: "var(--fg)" }}>
+              <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>Backlogs</div>
+              <div
+                className="nums"
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  marginTop: 2,
+                  color: snapshot.backlogs.length === 0 ? "var(--success)" : "var(--danger)",
+                }}
+              >
+                {snapshot.backlogs.length === 0 ? "0 active" : `${snapshot.backlogs.length} active`}
+              </div>
+            </div>
           </div>
+
+          <button
+            className="vm-btn primary"
+            style={{ width: "100%", marginTop: 14, position: "relative", zIndex: 1 }}
+            onClick={() => setModalOpen(true)}
+          >
+            <Plus size={16} /> New request
+          </button>
         </SectionCard>
 
-        <SectionCard title="Outings (Testing Sandbox)" subtitle="Mirrors StudentProfile OUTINGS panel">
-          <form onSubmit={submitDemo} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="list-group-header" style={{ paddingLeft: 2, paddingRight: 2 }}>
+          <span style={{ color: "var(--fg)", fontSize: 14 }}>Your requests</span>
+          <span className="nums" style={{ fontSize: 12, color: "var(--muted-fg)", fontWeight: 600 }}>
+            {localOutings.length} total
+          </span>
+        </div>
+
+        {localOutings.length === 0 ? (
+          <SectionCard title="No outing requests" subtitle="Tap + New request above to preview the pass layout" />
+        ) : (
+          localOutings.map((o) => {
+            const toneKey =
+              o.status === "Approved" ? "success" : o.status === "Rejected" ? "danger" : "warning";
+            const IconCmp =
+              o.status === "Approved" ? Check : o.status === "Rejected" ? X : Clock;
+            return (
+              <SectionCard key={o.id}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <ScallopedBadge
+                    shape="cookie9"
+                    size={42}
+                    fill={`var(--${toneKey}-subtle)`}
+                    color={`var(--${toneKey})`}
+                  >
+                    <IconCmp size={18} />
+                  </ScallopedBadge>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 15.5 }}>{o.place}</div>
+                    <div style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 1 }}>{o.purpose}</div>
+                  </div>
+                </div>
+
+                {/* Out -> Duration Pill -> Back timeline row (RequestCard.kt) */}
+                <div
+                  style={{
+                    marginTop: 14,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 10.5, color: "var(--muted-fg)", fontWeight: 700 }}>OUT</div>
+                    <div className="nums" style={{ fontSize: 12.5, fontWeight: 700, marginTop: 1 }}>
+                      {o.outTime}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ width: 12, height: 2, borderRadius: 99, background: `var(--${toneKey})`, opacity: 0.6 }} />
+                    <StatusChip label={o.kind} tone={toneKey} />
+                    <span style={{ width: 12, height: 2, borderRadius: 99, background: `var(--${toneKey})`, opacity: 0.6 }} />
+                  </div>
+
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ fontSize: 10.5, color: "var(--muted-fg)", fontWeight: 700 }}>BACK</div>
+                    <div className="nums" style={{ fontSize: 12.5, fontWeight: 700, marginTop: 1 }}>
+                      {o.inTime}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: 12, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <StatusChip label={o.status.toUpperCase()} tone={toneKey} />
+                  <span style={{ fontSize: 11.5, color: "var(--muted-fg)", fontWeight: 600 }}>
+                    Sandbox request
+                  </span>
+                </div>
+              </SectionCard>
+            );
+          })
+        )}
+      </div>
+
+      {modalOpen && (
+        <ModalSheet title="New outing request" onClose={() => setModalOpen(false)}>
+          <form onSubmit={submitDemo} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <ConnectedChoice
               options={[
                 { id: "General", label: "General" },
@@ -123,9 +251,9 @@ export function OutingsScreen() {
             <input
               value={place}
               onChange={(e) => setPlace(e.target.value)}
-              placeholder="Visiting place (e.g. Kakinada)"
+              placeholder="Visiting place (e.g. Home · Kakinada)"
               style={{
-                padding: "9px 12px",
+                padding: "10px 12px",
                 borderRadius: 12,
                 border: "1px solid var(--border)",
                 background: "var(--surface)",
@@ -135,39 +263,21 @@ export function OutingsScreen() {
             <input
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
-              placeholder="Purpose"
+              placeholder="Purpose (e.g. Weekend visit)"
               style={{
-                padding: "9px 12px",
+                padding: "10px 12px",
                 borderRadius: 12,
                 border: "1px solid var(--border)",
                 background: "var(--surface)",
                 color: "var(--fg)",
               }}
             />
-            <button type="submit" className="vm-btn tonal">
-              Simulate Outing Request
+            <button type="submit" className="vm-btn primary">
+              Add Request Preview
             </button>
           </form>
-        </SectionCard>
-
-        {localOutings.length === 0 ? (
-          <SectionCard title="No outing requests" subtitle="No active outings recorded on StudentProfile" />
-        ) : (
-          localOutings.map((o) => (
-            <SectionCard
-              key={o.id}
-              title={`${o.kind} · ${o.place}`}
-              subtitle={`${o.purpose} · ${o.outTime} → ${o.inTime}`}
-              right={
-                <StatusChip
-                  label={o.status}
-                  tone={o.status === "Approved" ? "success" : o.status === "Rejected" ? "danger" : "warning"}
-                />
-              }
-            />
-          ))
-        )}
-      </div>
+        </ModalSheet>
+      )}
     </>
   );
 }
@@ -178,6 +288,12 @@ export function ProfileScreen() {
   const { snapshot } = useApp();
   const [tab, setTab] = useState<"profile" | "faculty">("profile");
   const p = snapshot.profile;
+  const initials = p.name
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <>
@@ -195,18 +311,34 @@ export function ProfileScreen() {
         {tab === "profile" ? (
           <>
             <SectionCard
-              title={p.name}
-              subtitle={`${p.rollNo} · ${p.course} (${p.branch})`}
-              right={<StatusChip label={p.regulation} tone="accent" />}
+              style={{
+                background: "var(--accent-subtle)",
+                color: "var(--on-accent-subtle)",
+                borderColor: "transparent",
+                padding: 18,
+              }}
             >
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <HeroWatermark />
+              <div style={{ display: "flex", alignItems: "center", gap: 14, position: "relative", zIndex: 1 }}>
+                <ScallopedBadge shape="cookie9" size={64} fill="var(--accent)" color="var(--bg)">
+                  <span style={{ fontSize: 20, fontWeight: 800 }}>{initials || "AU"}</span>
+                </ScallopedBadge>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 17, color: "var(--fg)" }}>{p.name}</div>
+                  <div className="nums" style={{ fontSize: 13, opacity: 0.88, marginTop: 2 }}>
+                    {p.rollNo} · {p.course} ({p.branch})
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, position: "relative", zIndex: 1 }}>
+                <StatusChip label={p.regulation} tone="accent" />
                 <StatusChip label={p.semester} tone="neutral" />
                 <StatusChip label={`Batch ${p.batch}`} tone="neutral" />
                 <StatusChip label={`CGPA ${p.cgpa.toFixed(2)}`} tone="success" />
               </div>
             </SectionCard>
 
-            <SectionCard title="Academic & Identity Details" subtitle="Extracted from ShowStudentProfileNew (PII sanitized for testing)">
+            <SectionCard title="Academic & Identity Details" subtitle="Extracted from ShowStudentProfileNew (PII sanitized)">
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 13 }}>
                 <InfoCell label="Admission No" value={p.admissionNo} />
                 <InfoCell label="Joining Date" value={p.joiningDate} />

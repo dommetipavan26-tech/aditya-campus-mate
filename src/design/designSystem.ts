@@ -468,7 +468,7 @@ export function resolvePaletteVars(
   let card = isDark ? (pureBlack ? "#090A0B" : "#1B1C1C") : "#FFFFFF";
   let surface = isDark ? (pureBlack ? "#111214" : "#1F2020") : "#EFEDED";
   let surfaceHigh = isDark ? (pureBlack ? "#18191C" : "#292A2A") : "#E9E8E7";
-  let border = isDark ? (pureBlack ? "#27272A" : "#3A3B3B") : "#D6D5D5";
+  let border = isDark ? (pureBlack ? "#27272A" : "rgba(255, 255, 255, 0.08)") : "rgba(0, 0, 0, 0.08)";
 
   if (packPalette) {
     if (isDark) {
@@ -495,18 +495,46 @@ export function resolvePaletteVars(
     border = "rgba(0, 240, 255, 0.35)";
   }
 
-  const fg = isDark ? (pureBlack ? "#FFFFFF" : "#E6E6E6") : "#1B1C1C";
-  const mutedFg = isDark ? "#B0B3B8" : "#52555A";
+  const fg = isDark ? (pureBlack ? "#FFFFFF" : "#E3E2E2") : "#1B1C1C";
+  const mutedFg = isDark ? "#C7C6C6" : "#464747";
 
-  const onPrimary = luminance(seedPrimary) > 0.45 ? "#121316" : "#FFFFFF";
+  const onPrimary = luminance(seedPrimary) > 0.45 ? "#1B1B21" : "#FFFFFF";
   const primaryContainer = isDark ? mixHex(bg, seedPrimary, 0.26) : mixHex("#FFFFFF", seedPrimary, 0.16);
   const onPrimaryContainer = isDark ? mixHex(seedPrimary, "#FFFFFF", 0.72) : mixHex(seedPrimary, "#000000", 0.42);
-  const secondaryContainer = isDark ? mixHex(bg, "#FFFFFF", 0.14) : mixHex("#FFFFFF", seedPrimary, 0.12);
-  const onSecondaryContainer = isDark ? "#E5E7EB" : "#1F2937";
+  const secondaryContainer = isDark ? "#292A2A" : "#E4E4E7";
+  const onSecondaryContainer = isDark ? "#E3E2E2" : "#1B1B1B";
 
-  const accent = isDark ? mixHex(seedAccent, "#FFFFFF", 0.25) : seedAccent;
-  const accentSubtle = isDark ? mixHex(bg, seedAccent, 0.22) : mixHex("#FFFFFF", seedAccent, 0.13);
-  const onAccentSubtle = isDark ? mixHex(seedAccent, "#FFFFFF", 0.76) : mixHex(seedAccent, "#000000", 0.35);
+  // Exact PALETTE_TONES from vitap-mate ColorTables.kt
+  const paletteTonePresets: Record<
+    PaletteId,
+    { light: [string, string, string]; dark: [string, string, string] }
+  > = {
+    Graphite: {
+      light: ["#4D44E3", "#F2EFFF", "#1D00A5"],
+      dark: ["#C3C0FF", "#2B2A3C", "#E2DFFF"],
+    },
+    Indigo: {
+      light: ["#4D44E3", "#F2EFFF", "#1D00A5"],
+      dark: ["#C3C0FF", "#2B2A3C", "#E2DFFF"],
+    },
+    Ocean: {
+      light: ["#006399", "#E7F2FF", "#003352"],
+      dark: ["#94CCFF", "#25323F", "#CDE5FF"],
+    },
+    Violet: {
+      light: ["#732EE4", "#F7EDFF", "#3F008E"],
+      dark: ["#D2BBFF", "#322B3F", "#EADDFF"],
+    },
+  };
+
+  const usesBasePalette = !design.customSeedHex && !packPalette;
+  const presetAccent = usesBasePalette
+    ? paletteTonePresets[colorChoice][isDark ? "dark" : "light"]
+    : [
+        isDark ? mixHex(seedAccent, "#FFFFFF", 0.28) : seedAccent,
+        isDark ? mixHex(bg, seedAccent, 0.22) : mixHex("#FFFFFF", seedAccent, 0.13),
+        isDark ? mixHex(seedAccent, "#FFFFFF", 0.78) : mixHex(seedAccent, "#000000", 0.35),
+      ];
 
   return {
     isDark,
@@ -523,20 +551,20 @@ export function resolvePaletteVars(
     onPrimaryContainer,
     secondaryContainer,
     onSecondaryContainer,
-    accent,
-    accentSubtle,
-    onAccentSubtle,
-    success: isDark ? "#4ADE80" : "#15803D",
-    successSubtle: isDark ? "#132E1E" : "#DCFCE7",
-    onSuccessSubtle: isDark ? "#BBF7D0" : "#14532D",
-    warning: isDark ? "#FBBF24" : "#B45309",
-    warningSubtle: isDark ? "#33250B" : "#FEF3C7",
-    onWarningSubtle: isDark ? "#FDE68A" : "#78350F",
-    danger: isDark ? "#F87171" : "#BE123C",
-    dangerSubtle: isDark ? "#3B1219" : "#FFE4E6",
-    onDangerSubtle: isDark ? "#FECDD3" : "#881337",
-    lab: isDark ? "#38BDF8" : "#0369A1",
-    labSubtle: isDark ? "#0D2B3E" : "#E0F2FE",
-    onLabSubtle: isDark ? "#BAE6FD" : "#0C4A6E",
+    accent: presetAccent[0],
+    accentSubtle: presetAccent[1],
+    onAccentSubtle: presetAccent[2],
+    success: isDark ? "#5FDDA8" : "#006C4B",
+    successSubtle: isDark ? "#23362C" : "#DCFCE7",
+    onSuccessSubtle: isDark ? "#7DF9C2" : "#003825",
+    warning: isDark ? "#FFB694" : "#A14002",
+    warningSubtle: isDark ? "#3F2A20" : "#FFEDE6",
+    onWarningSubtle: isDark ? "#FFDBCC" : "#571F00",
+    danger: isDark ? "#FFB2BC" : "#BD0047",
+    dangerSubtle: isDark ? "#412A2E" : "#FFECED",
+    onDangerSubtle: isDark ? "#FFD9DD" : "#670023",
+    lab: isDark ? "#69D7DD" : "#00696E",
+    labSubtle: isDark ? "#203437" : "#D4FBFF",
+    onLabSubtle: isDark ? "#87F3F9" : "#003739",
   };
 }

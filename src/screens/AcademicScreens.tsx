@@ -1,16 +1,146 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, Printer, Ticket } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  FlaskConical,
+  GraduationCap,
+  History,
+  Layers,
+  Minus,
+  Plus,
+  Printer,
+  SlidersHorizontal,
+  Sparkles,
+  Ticket,
+  X,
+} from "lucide-react";
 import { requiredSgpaForTargetCgpa } from "../data/adityaAnalytics";
+import { MarksCourse } from "../data/adityaTypes";
 import { useApp } from "../state/appStore";
 import {
-  AttendanceLine,
   ConnectedChoice,
+  HeroWatermark,
+  KindChip,
   SectionCard,
   SemesterPickerBar,
   StatTile,
   StatusChip,
   TopBar,
 } from "../components/DesignPrimitives";
+
+const GRADE_POINTS: Record<string, number> = {
+  S: 10,
+  A: 9,
+  B: 8,
+  C: 7,
+  D: 6,
+  E: 5,
+  F: 0,
+};
+
+const GRADE_OPTIONS = ["S", "A", "B", "C", "D", "E", "F"] as const;
+
+function bandTone(pct: number): "success" | "accent" | "warning" | "danger" {
+  if (pct >= 80) return "success";
+  if (pct >= 60) return "accent";
+  if (pct >= 40) return "warning";
+  return "danger";
+}
+
+function toneCssVar(tone: "success" | "accent" | "warning" | "danger"): {
+  base: string;
+  subtle: string;
+  onSubtle: string;
+} {
+  return {
+    base: `var(--${tone})`,
+    subtle: `var(--${tone}-subtle)`,
+    onSubtle: `var(--on-${tone}-subtle)`,
+  };
+}
+
+function letterFromGpa(gpa: number): string {
+  if (gpa >= 9.2) return "S";
+  if (gpa >= 8.2) return "A";
+  if (gpa >= 7.2) return "B";
+  if (gpa >= 6.2) return "C";
+  if (gpa >= 5.2) return "D";
+  return "F";
+}
+
+function WeightBar({ course }: { course: MarksCourse }) {
+  const totalDefined = course.assessments.reduce((s, a) => s + a.weightage, 0);
+  const scaleTotal = Math.max(100, totalDefined || 100);
+  const assessedParts = course.assessments.filter((a) => a.scored !== null || a.status === "Absent");
+  const assessedWidthPct = assessedParts.reduce((s, a) => s + (a.weightage / scaleTotal) * 100, 0);
+
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: 12,
+        borderRadius: 999,
+        overflow: "hidden",
+        display: "flex",
+        alignItems: "center",
+        gap: 2,
+        background: "transparent",
+      }}
+    >
+      {assessedParts.map((a) => {
+        const wPct = (a.weightage / scaleTotal) * 100;
+        const fillRatio =
+          a.weightedScored !== null && a.weightage > 0
+            ? Math.min(1, Math.max(0, a.weightedScored / a.weightage))
+            : a.scored !== null && a.max > 0
+              ? Math.min(1, Math.max(0, a.scored / a.max))
+              : 0;
+        const pct = fillRatio * 100;
+        const t = toneCssVar(a.status === "Absent" ? "danger" : bandTone(pct));
+
+        return (
+          <div
+            key={a.title}
+            title={`${a.title}: ${a.scored !== null ? `${a.scored}/${a.max}` : a.status}`}
+            style={{
+              width: `${wPct}%`,
+              height: "100%",
+              borderRadius: 3,
+              background: `color-mix(in srgb, ${t.base} 24%, transparent)`,
+              overflow: "hidden",
+              position: "relative",
+              flexShrink: 0,
+            }}
+          >
+            <div
+              style={{
+                width: `${Math.round(fillRatio * 100)}%`,
+                height: "100%",
+                borderRadius: 3,
+                background: t.base,
+                transition: "width var(--motion-duration) ease",
+              }}
+            />
+          </div>
+        );
+      })}
+      {assessedWidthPct < 100 && (
+        <div
+          style={{
+            flex: 1,
+            height: "100%",
+            borderRadius: 3,
+            background: "var(--surface-high)",
+          }}
+        />
+      )}
+    </div>
+  );
+}
 
 /* ─────────────────────────── MARKS SCREEN ─────────────────────────── */
 
@@ -21,6 +151,7 @@ export function MarksScreen() {
 
   const semKey = settings.selectedSemester in snapshot.marksBySemester ? settings.selectedSemester : "sem4";
   const courses = snapshot.marksBySemester[semKey] ?? [];
+  const labCount = courses.filter((c) => c.isLab).length;
   const filtered = useMemo(() => {
     if (filter === "theory") return courses.filter((c) => !c.isLab);
     if (filter === "lab") return courses.filter((c) => c.isLab);
@@ -38,9 +169,9 @@ export function MarksScreen() {
 
         <ConnectedChoice
           options={[
-            { id: "all", label: "All", badge: courses.length },
-            { id: "theory", label: "Theory", badge: courses.filter((c) => !c.isLab).length },
-            { id: "lab", label: "Lab", badge: courses.filter((c) => c.isLab).length },
+            { id: "all", label: "All", icon: Layers, badge: courses.length },
+            { id: "theory", label: "Theory", icon: BookOpen, badge: courses.length - labCount },
+            { id: "lab", label: "Lab", icon: FlaskConical, badge: labCount },
           ]}
           value={filter}
           onChange={setFilter}
@@ -54,15 +185,18 @@ export function MarksScreen() {
         ) : (
           filtered.map((c) => {
             const isOpen = expanded.includes(c.code);
+            const totalWeight = c.assessments.reduce((s, a) => s + a.weightage, 0);
             const assessedWeight = c.assessments.reduce(
-              (s, a) => (a.scored !== null ? s + a.weightage : s),
+              (s, a) => (a.scored !== null || a.status === "Absent" ? s + a.weightage : s),
               0
             );
             const weightedSum = c.assessments.reduce(
               (s, a) => (a.weightedScored !== null ? s + a.weightedScored : s),
               0
             );
+            const toCome = Math.max(0, totalWeight - assessedWeight);
             const pct = assessedWeight > 0 ? (weightedSum / assessedWeight) * 100 : 0;
+            const latest = [...c.assessments].reverse().find((a) => a.scored !== null);
 
             return (
               <SectionCard
@@ -72,61 +206,118 @@ export function MarksScreen() {
                     prev.includes(c.code) ? prev.filter((x) => x !== c.code) : [...prev, c.code]
                   )
                 }
-                title={`${c.abbr} · ${c.name}`}
-                subtitle={`${c.code} · ${c.assessments.length} components`}
-                right={
-                  settings.calculatedInsights && assessedWeight > 0 ? (
-                    <StatusChip
-                      label={`${weightedSum.toFixed(1)} / ${assessedWeight}`}
-                      tone={pct >= 75 ? "success" : pct >= 55 ? "accent" : "warning"}
-                    />
-                  ) : (
-                    <StatusChip label={c.isLab ? "Lab" : "Theory"} tone={c.isLab ? "lab" : "neutral"} />
-                  )
-                }
               >
-                {settings.calculatedInsights && assessedWeight > 0 && (
-                  <div style={{ marginBottom: 10 }}>
-                    <AttendanceLine
-                      percent={pct}
-                      color={pct >= 75 ? "var(--success)" : "var(--accent)"}
-                      height={8}
-                    />
+                {/* Top Header Row matching MarksCard.kt */}
+                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25 }}>{c.name}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                      <KindChip isLab={c.isLab} />
+                      <span className="nums" style={{ fontSize: 12, color: "var(--muted-fg)", fontWeight: 600 }}>
+                        {c.code}
+                      </span>
+                    </div>
+                  </div>
+
+                  {settings.calculatedInsights && assessedWeight > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0 }}>
+                      <div className="nums" style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.1 }}>
+                        <span>{weightedSum.toFixed(1)}</span>
+                        <span style={{ color: "var(--muted-fg)", fontWeight: 600 }}> / {assessedWeight}</span>
+                      </div>
+                      <div style={{ marginTop: 5 }}>
+                        <StatusChip label={`${Math.round(pct)}%`} tone={bandTone(pct)} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Multi-Segment WeightBar */}
+                {settings.calculatedInsights && (
+                  <div style={{ margin: "12px 0" }}>
+                    <WeightBar course={c} />
                   </div>
                 )}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {c.assessments.map((a) => (
-                    <StatusChip
-                      key={a.title}
-                      label={`${a.title}: ${a.scored !== null ? `${a.scored}/${a.max}` : "Pending"}`}
-                      tone={a.scored !== null ? "accent" : "neutral"}
+
+                {/* Bottom Highlights & Collapse Line */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    fontSize: 12.5,
+                    color: "var(--muted-fg)",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                    {settings.calculatedInsights ? (
+                      latest ? (
+                        <>
+                          <Sparkles size={14} color={`var(--${bandTone((latest.scored! / latest.max) * 100)})`} />
+                          <span
+                            className="nums"
+                            style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                          >
+                            {latest.title} · {latest.scored} / {latest.max}
+                          </span>
+                        </>
+                      ) : (
+                        <span>No marks yet</span>
+                      )
+                    ) : (
+                      <span>{c.assessments.length} components</span>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                    {settings.calculatedInsights && (
+                      <span className="nums" style={{ fontSize: 12, fontWeight: 600 }}>
+                        {toCome > 0 ? `${toCome} to come` : "All assessed"}
+                      </span>
+                    )}
+                    <ChevronDown
+                      size={16}
+                      style={{
+                        transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
+                        transition: "transform var(--motion-duration) ease",
+                      }}
                     />
-                  ))}
+                  </div>
                 </div>
+
+                {/* Expanded Component Details */}
                 {isOpen && (
                   <div
                     style={{
                       marginTop: 12,
-                      paddingTop: 10,
-                      borderTop: "1px solid var(--border)",
+                      padding: 12,
+                      borderRadius: "calc(16px * var(--corner-scale))",
+                      background: "var(--surface-high)",
                       display: "flex",
                       flexDirection: "column",
-                      gap: 6,
+                      gap: 8,
                       fontSize: 12.5,
                     }}
                   >
                     {c.assessments.map((a) => (
                       <div
                         key={a.title}
-                        style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}
                       >
-                        <span style={{ fontWeight: 600 }}>
-                          {a.title} (weight {a.weightage}%)
+                        <span style={{ fontWeight: 700 }}>
+                          {a.title}{" "}
+                          <span style={{ color: "var(--muted-fg)", fontWeight: 500 }}>({a.weightage}% wt)</span>
                         </span>
                         <span className="nums" style={{ fontWeight: 700 }}>
-                          {a.scored !== null
-                            ? `${a.scored}/${a.max} → ${a.weightedScored?.toFixed(2)} pts`
-                            : "Pending"}
+                          {a.scored !== null ? (
+                            <>
+                              {a.scored}/{a.max}{" "}
+                              <span style={{ color: "var(--accent)" }}>→ {a.weightedScored?.toFixed(2)} pts</span>
+                            </>
+                          ) : (
+                            <span style={{ color: "var(--muted-fg)" }}>{a.status}</span>
+                          )}
                         </span>
                       </div>
                     ))}
@@ -141,7 +332,15 @@ export function MarksScreen() {
   );
 }
 
-/* ─────────────────────────── GRADES SCREEN ─────────────────────────── */
+/* ─────────────────────────── GRADES & TARGET CGPA PLANNER ─────────────────────────── */
+
+interface PlannerRow {
+  id: string;
+  code: string;
+  name: string;
+  credits: number;
+  grade: (typeof GRADE_OPTIONS)[number];
+}
 
 export function GradesScreen() {
   const { settings, snapshot } = useApp();
@@ -149,45 +348,98 @@ export function GradesScreen() {
   const [selectedSemId, setSelectedSemId] = useState<string>(
     snapshot.gradeSemesters[0]?.semesterId ?? "sem3"
   );
-  const [targetCgpa, setTargetCgpa] = useState<number>(8.2);
-  const [plannedCredits, setPlannedCredits] = useState<number>(21);
+  const [targetCgpa, setTargetCgpa] = useState<number>(8.75);
+  const [baseCgpaInput, setBaseCgpaInput] = useState<string>(snapshot.profile.cgpa.toFixed(2));
+  const [baseCreditsInput, setBaseCreditsInput] = useState<string>(String(snapshot.profile.creditsEarned || 62));
+  const [editingBase, setEditingBase] = useState(false);
 
-  const views: { id: "semester" | "history" | "planner"; label: string }[] = settings.calculatedInsights
-    ? [
-        { id: "semester", label: "Semester" },
-        { id: "history", label: "History" },
-        { id: "planner", label: "Planner" },
-      ]
-    : [
-        { id: "semester", label: "Semester" },
-        { id: "history", label: "History" },
-      ];
+  const [plannerRows, setPlannerRows] = useState<PlannerRow[]>(() =>
+    snapshot.courses.map((c, i) => ({
+      id: `${c.code}-${i}`,
+      code: c.code,
+      name: c.name,
+      credits: c.credits || 3,
+      grade: i % 2 === 0 ? "S" : "A",
+    }))
+  );
+
+  const loadSemesterIntoPlanner = () => {
+    setPlannerRows(
+      snapshot.courses.map((c, i) => ({
+        id: `${c.code}-${i}-${Date.now()}`,
+        code: c.code,
+        name: c.name,
+        credits: c.credits || 3,
+        grade: i % 2 === 0 ? "S" : "A",
+      }))
+    );
+  };
+
+  const views: { id: "semester" | "history" | "planner"; label: string; icon: typeof GraduationCap }[] =
+    settings.calculatedInsights
+      ? [
+          { id: "semester", label: "Semester", icon: GraduationCap },
+          { id: "history", label: "History", icon: History },
+          { id: "planner", label: "Planner", icon: SlidersHorizontal },
+        ]
+      : [
+          { id: "semester", label: "Semester", icon: GraduationCap },
+          { id: "history", label: "History", icon: History },
+        ];
 
   const activeView = views.some((v) => v.id === view) ? view : "semester";
   const currentSem =
     snapshot.gradeSemesters.find((g) => g.semesterId === selectedSemId) ??
     snapshot.gradeSemesters[0];
 
-  const plannerResult = useMemo(
-    () => requiredSgpaForTargetCgpa(snapshot.gradeSemesters, targetCgpa, plannedCredits),
-    [snapshot.gradeSemesters, targetCgpa, plannedCredits]
-  );
+  const semCredits = plannerRows.reduce((s, r) => s + r.credits, 0);
+  const semPoints = plannerRows.reduce((s, r) => s + r.credits * (GRADE_POINTS[r.grade] ?? 0), 0);
+  const semGpa = semCredits > 0 ? semPoints / semCredits : 0;
 
-  const gradeTone = (g: string) => {
+  const baseCgpaNum = parseFloat(baseCgpaInput);
+  const baseCreditsNum = parseFloat(baseCreditsInput);
+  const hasBase = Number.isFinite(baseCgpaNum) && Number.isFinite(baseCreditsNum) && baseCreditsNum > 0;
+  const projectedCgpa =
+    hasBase && semCredits > 0
+      ? (baseCgpaNum * baseCreditsNum + semPoints) / (baseCreditsNum + semCredits)
+      : hasBase
+        ? baseCgpaNum
+        : null;
+  const cgpaDelta = projectedCgpa !== null && hasBase ? projectedCgpa - baseCgpaNum : 0;
+
+  const plannerNeeded = useMemo(() => {
+    if (!hasBase || semCredits <= 0) {
+      return requiredSgpaForTargetCgpa(snapshot.gradeSemesters, targetCgpa, semCredits || 21);
+    }
+    const req = (targetCgpa * (baseCreditsNum + semCredits) - baseCgpaNum * baseCreditsNum) / semCredits;
+    return {
+      currentCgpa: baseCgpaNum,
+      earnedCredits: baseCreditsNum,
+      requiredSgpa: Math.round(req * 100) / 100,
+      achievable: req <= 10,
+    };
+  }, [hasBase, semCredits, targetCgpa, baseCreditsNum, baseCgpaNum, snapshot.gradeSemesters]);
+
+  const gradeBadgeTone = (g: string): "success" | "accent" | "warning" | "danger" => {
     if (g === "S" || g === "A") return "success";
     if (g === "B" || g === "C") return "accent";
     if (g === "D" || g === "E") return "warning";
     return "danger";
   };
 
+  const ringStrokeTone = gradeBadgeTone(letterFromGpa(semGpa));
+  const ringStrokeColor = `var(--${ringStrokeTone === "success" ? "lab" : ringStrokeTone})`;
+  const ringCircumference = 2 * Math.PI * 42;
+  const ringDashOffset = ringCircumference * (1 - Math.min(1, Math.max(0, semGpa / 10)));
+
   return (
     <>
       <TopBar
-        title="Grade Card"
+        title="Grades"
         showBack={false}
         actions={
-          <button className="icon-btn tonal" onClick={() => window.print()} title="Print Grade Card">
-            <Printer size={18} />
+          <button className="icon-btn" style={{ borderRadius: 999 }} onClick={() => window.print()} title="Print Grade Card">
+            <Printer size={17} />
           </button>
         }
       />
@@ -196,7 +448,7 @@ export function GradesScreen() {
 
         {activeView === "semester" && currentSem && (
           <>
-            <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+            <div className="no-scrollbar" style={{ display: "flex", gap: 6, overflowX: "auto" }}>
               {snapshot.gradeSemesters.map((g) => (
                 <button
                   key={g.semesterId}
@@ -218,7 +470,7 @@ export function GradesScreen() {
                 key={c.code}
                 title={c.name}
                 subtitle={`${c.code} · ${c.examMonthYear} · Credits ${c.obtainedCredits}/${c.actualCredits}`}
-                right={<StatusChip label={`${c.grade} (${c.gradePoint})`} tone={gradeTone(c.grade)} />}
+                right={<StatusChip label={`${c.grade} (${c.gradePoint})`} tone={gradeBadgeTone(c.grade)} />}
               />
             ))}
           </>
@@ -231,7 +483,7 @@ export function GradesScreen() {
               <StatTile value={`${snapshot.profile.creditsEarned}`} label="Total credits" tone="success" />
             </div>
 
-            <SectionCard title="SGPA Trend" subtitle="I Sem → III Sem (from ShowStudentExamResult)">
+            <SectionCard title="SGPA Trend" subtitle="ShowStudentExamResult history">
               <CgpaTrendSvg semesters={[...snapshot.gradeSemesters].reverse()} />
             </SectionCard>
 
@@ -248,53 +500,319 @@ export function GradesScreen() {
 
         {activeView === "planner" && settings.calculatedInsights && (
           <>
-            <SectionCard title="Target CGPA Planner" subtitle="Calculate the IV-Semester SGPA required for your goal">
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 600 }}>
-                    <span>Target CGPA</span>
-                    <span className="nums">{targetCgpa.toFixed(2)}</span>
+            {/* Connected Accent Summary + Target Stack (PlannerView.kt) */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              <SectionCard
+                className="attached-top"
+                style={{
+                  background: "var(--accent-subtle)",
+                  color: "var(--on-accent-subtle)",
+                  borderColor: "transparent",
+                  padding: 18,
+                }}
+              >
+                <HeroWatermark />
+                <div style={{ display: "flex", alignItems: "center", gap: 16, position: "relative", zIndex: 1 }}>
+                  {/* Circular 104px Scalloped Gauge Ring */}
+                  <div style={{ position: "relative", width: 102, height: 102, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%", transform: "rotate(-90deg)" }}>
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="42"
+                        fill="none"
+                        stroke={`color-mix(in srgb, ${ringStrokeColor} 28%, transparent)`}
+                        strokeWidth="7"
+                      />
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="42"
+                        fill="none"
+                        stroke={ringStrokeColor}
+                        strokeWidth="7"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCircumference}
+                        strokeDashoffset={ringDashOffset}
+                        style={{ transition: "stroke-dashoffset var(--motion-duration) ease" }}
+                      />
+                    </svg>
+                    <span className="nums" style={{ position: "absolute", fontSize: 22, fontWeight: 800, color: "var(--fg)" }}>
+                      {semGpa.toFixed(2)}
+                    </span>
                   </div>
-                  <input
-                    type="range"
-                    min={6}
-                    max={9.8}
-                    step={0.05}
-                    value={targetCgpa}
-                    onChange={(e) => setTargetCgpa(parseFloat(e.target.value))}
-                    style={{ width: "100%" }}
-                  />
-                </div>
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 600 }}>
-                    <span>IV Semester Credits</span>
-                    <span className="nums">{plannedCredits}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={15}
-                    max={26}
-                    step={1}
-                    value={plannedCredits}
-                    onChange={(e) => setPlannedCredits(parseInt(e.target.value, 10))}
-                    style={{ width: "100%" }}
-                  />
-                </div>
-              </div>
-            </SectionCard>
 
-            <div style={{ display: "flex", gap: 8 }}>
-              <StatTile
-                value={plannerResult.requiredSgpa !== null ? plannerResult.requiredSgpa.toFixed(2) : "–"}
-                label="Required SGPA"
-                tone={plannerResult.achievable ? "success" : "danger"}
-              />
-              <StatTile
-                value={plannerResult.currentCgpa.toFixed(2)}
-                label={`Current (${plannerResult.earnedCredits} cr)`}
-                tone="neutral"
-              />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.85 }}>Semester GPA</div>
+                    <div className="nums" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>
+                      {plannerRows.length} {plannerRows.length === 1 ? "course" : "courses"} · {semCredits} credits
+                    </div>
+
+                    <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.85, marginTop: 12 }}>Projected CGPA</div>
+                    {projectedCgpa === null ? (
+                      <div style={{ fontSize: 18, fontWeight: 700 }}>—</div>
+                    ) : (
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+                        <span className="nums" style={{ fontSize: 15, opacity: 0.88 }}>
+                          {baseCgpaNum.toFixed(2)} →
+                        </span>
+                        <span className="nums" style={{ fontSize: 20, fontWeight: 800, color: "var(--fg)" }}>
+                          {projectedCgpa.toFixed(2)}
+                        </span>
+                        {Math.abs(cgpaDelta) >= 0.005 && (
+                          <StatusChip
+                            label={`${cgpaDelta > 0 ? "+" : "−"}${Math.abs(cgpaDelta).toFixed(2)}`}
+                            tone={cgpaDelta > 0 ? "success" : "danger"}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Base CGPA Edit Row */}
+                <button
+                  onClick={() => setEditingBase((v) => !v)}
+                  style={{
+                    width: "100%",
+                    marginTop: 14,
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
+                    color: "inherit",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    cursor: "pointer",
+                    fontSize: 12.5,
+                  }}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, opacity: 0.88 }}>
+                    <History size={14} />
+                    CGPA {baseCgpaInput || "0"} over {baseCreditsInput || "0"} credits
+                  </span>
+                  <span style={{ fontWeight: 700, color: "var(--accent)" }}>{editingBase ? "Done" : "Edit"}</span>
+                </button>
+
+                {editingBase && (
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+                    <label style={{ fontSize: 11.5, fontWeight: 600 }}>
+                      Current CGPA
+                      <input
+                        value={baseCgpaInput}
+                        onChange={(e) => setBaseCgpaInput(e.target.value)}
+                        style={{
+                          width: "100%",
+                          marginTop: 4,
+                          padding: "8px 10px",
+                          borderRadius: 12,
+                          border: "1px solid var(--border)",
+                          background: "var(--bg)",
+                          color: "var(--fg)",
+                        }}
+                      />
+                    </label>
+                    <label style={{ fontSize: 11.5, fontWeight: 600 }}>
+                      Completed credits
+                      <input
+                        value={baseCreditsInput}
+                        onChange={(e) => setBaseCreditsInput(e.target.value)}
+                        style={{
+                          width: "100%",
+                          marginTop: 4,
+                          padding: "8px 10px",
+                          borderRadius: 12,
+                          border: "1px solid var(--border)",
+                          background: "var(--bg)",
+                          color: "var(--fg)",
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
+              </SectionCard>
+
+              {/* Target CGPA Stepper Card (TargetCard in PlannerView.kt) */}
+              <SectionCard className="attached-bottom">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--muted-fg)" }}>Target CGPA</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      className="icon-btn"
+                      onClick={() => setTargetCgpa((t) => Math.max(5, Number((t - 0.05).toFixed(2))))}
+                      disabled={targetCgpa <= 5}
+                      aria-label="Lower target CGPA"
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <span className="nums" style={{ minWidth: 52, textAlign: "center", fontSize: 19, fontWeight: 800 }}>
+                      {targetCgpa.toFixed(2)}
+                    </span>
+                    <button
+                      className="icon-btn tonal"
+                      onClick={() => setTargetCgpa((t) => Math.min(10, Number((t + 0.05).toFixed(2))))}
+                      disabled={targetCgpa >= 10}
+                      aria-label="Raise target CGPA"
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
+                </div>
+                <div className="nums" style={{ fontSize: 13, color: "var(--muted-fg)", marginTop: 6 }}>
+                  {plannerNeeded.requiredSgpa !== null ? (
+                    plannerNeeded.requiredSgpa <= semGpa ? (
+                      <span style={{ color: "var(--success)", fontWeight: 700 }}>Your current plan gets you there</span>
+                    ) : plannerNeeded.achievable ? (
+                      <>
+                        Needs a <strong style={{ color: "var(--fg)" }}>{plannerNeeded.requiredSgpa.toFixed(2)}</strong> semester GPA
+                      </>
+                    ) : (
+                      <span style={{ color: "var(--danger)", fontWeight: 700 }}>
+                        Out of reach this semester (needs {plannerNeeded.requiredSgpa.toFixed(2)})
+                      </span>
+                    )
+                  ) : (
+                    "Enter credits below to calculate"
+                  )}
+                </div>
+              </SectionCard>
             </div>
+
+            {/* Courses Header & Interactive Grade Rows */}
+            <div className="list-group-header" style={{ paddingLeft: 2, paddingRight: 2 }}>
+              <span style={{ color: "var(--fg)", fontSize: 14 }}>Courses</span>
+              <button
+                className="vm-btn ghost"
+                style={{ padding: "4px 8px", fontSize: 12 }}
+                onClick={loadSemesterIntoPlanner}
+              >
+                <CalendarDays size={14} /> Current semester
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              {plannerRows.map((row, idx) => (
+                <SectionCard
+                  key={row.id}
+                  className={
+                    plannerRows.length === 1
+                      ? undefined
+                      : idx === 0
+                        ? "attached-top"
+                        : idx === plannerRows.length - 1
+                          ? "attached-bottom"
+                          : "attached-mid"
+                  }
+                >
+                  <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14.5 }}>{row.name || `Course ${idx + 1}`}</div>
+                    {plannerRows.length > 1 && (
+                      <button
+                        className="icon-btn plain"
+                        style={{ width: 28, height: 28 }}
+                        onClick={() => setPlannerRows((prev) => prev.filter((r) => r.id !== row.id))}
+                        aria-label="Remove course"
+                      >
+                        <X size={15} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
+                    <span className="nums" style={{ fontSize: 12, color: "var(--muted-fg)", fontWeight: 600 }}>
+                      {row.code}
+                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <button
+                        className="icon-btn"
+                        style={{ width: 30, height: 30 }}
+                        disabled={row.credits <= 0.5}
+                        onClick={() =>
+                          setPlannerRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? { ...r, credits: Math.max(0.5, r.credits - 0.5) } : r
+                            )
+                          )
+                        }
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <span className="nums" style={{ minWidth: 42, textAlign: "center", fontWeight: 700, fontSize: 13 }}>
+                        {row.credits} cr
+                      </span>
+                      <button
+                        className="icon-btn"
+                        style={{ width: 30, height: 30 }}
+                        onClick={() =>
+                          setPlannerRows((prev) =>
+                            prev.map((r) =>
+                              r.id === row.id ? { ...r, credits: Math.min(30, r.credits + 0.5) } : r
+                            )
+                          )
+                        }
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 7-Button Connected Grade Strip (PlanCourseCard.kt) */}
+                  <div style={{ display: "flex", gap: 3, marginTop: 10 }}>
+                    {GRADE_OPTIONS.map((g, gIdx) => {
+                      const active = row.grade === g;
+                      const gTone = gradeBadgeTone(g);
+                      const isFirst = gIdx === 0;
+                      const isLast = gIdx === GRADE_OPTIONS.length - 1;
+                      return (
+                        <button
+                          key={g}
+                          onClick={() =>
+                            setPlannerRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, grade: g } : r))
+                            )
+                          }
+                          style={{
+                            flex: active ? 1.5 : 1,
+                            height: 38,
+                            border: "none",
+                            background: active ? `var(--${gTone})` : "var(--surface-high)",
+                            color: active ? "var(--bg)" : "var(--muted-fg)",
+                            fontWeight: active ? 800 : 600,
+                            fontSize: 13,
+                            cursor: "pointer",
+                            borderRadius: active
+                              ? 18
+                              : `${isFirst ? 18 : 7}px ${isLast ? 18 : 7}px ${isLast ? 18 : 7}px ${isFirst ? 18 : 7}px`,
+                            transition: "all var(--motion-duration) ease",
+                          }}
+                        >
+                          {g}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SectionCard>
+              ))}
+            </div>
+
+            <button
+              className="vm-btn outline"
+              style={{ width: "100%" }}
+              onClick={() =>
+                setPlannerRows((prev) => [
+                  ...prev,
+                  {
+                    id: `custom-${Date.now()}`,
+                    code: `SUB-${prev.length + 1}`,
+                    name: `Course ${prev.length + 1}`,
+                    credits: 3,
+                    grade: "A",
+                  },
+                ])
+              }
+            >
+              <Plus size={16} /> Add course
+            </button>
           </>
         )}
       </div>
@@ -374,8 +892,8 @@ export function ExamsScreen() {
         title="Exams & Hall Ticket"
         showBack={false}
         actions={
-          <button className="icon-btn tonal" onClick={() => window.print()} title="Print Hall Ticket / Schedule">
-            <Printer size={18} />
+          <button className="icon-btn" style={{ borderRadius: 999 }} onClick={() => window.print()} title="Print Hall Ticket / Schedule">
+            <Printer size={17} />
           </button>
         }
       />
@@ -536,6 +1054,7 @@ export function SyllabusScreen() {
 
   const selectedCourse =
     snapshot.courses.find((c) => c.code === selectedCode) ?? snapshot.courses[0];
+  const totalCredits = snapshot.courses.reduce((s, c) => s + (c.credits || 0), 0);
 
   return (
     <>
@@ -545,7 +1064,7 @@ export function SyllabusScreen() {
           options={[
             { id: "syllabus", label: "Syllabus" },
             { id: "lesson_plan", label: "Lesson Plan" },
-            { id: "registered", label: "Registered", badge: "21 cr" },
+            { id: "registered", label: "Registered", badge: `${totalCredits} cr` },
           ]}
           value={tab}
           onChange={setTab}
@@ -554,8 +1073,8 @@ export function SyllabusScreen() {
         {tab === "syllabus" && (
           <>
             <SectionCard
-              title="Regulation AUS25 Syllabus"
-              subtitle="Mirrors syllabusdownload.aspx?scrid=36 with per-unit offline summary"
+              title="Regulation Syllabus"
+              subtitle="Mirrors syllabusdownload.aspx?scrid=36 with unit breakdown"
               right={
                 <a
                   href={selectedCourse?.downloadUrl}
@@ -646,9 +1165,9 @@ export function SyllabusScreen() {
         {tab === "registered" && (
           <>
             <SectionCard
-              title="IV Semester Course Registration"
-              subtitle="Mirrors studentcourseregistration.aspx (Total Credits: 21)"
-              right={<StatusChip label="21 Credits" tone="success" />}
+              title="Course Registration"
+              subtitle={`Mirrors studentcourseregistration.aspx (Total Credits: ${totalCredits})`}
+              right={<StatusChip label={`${totalCredits} Credits`} tone="success" />}
             />
             {snapshot.courses.map((c, idx) => (
               <SectionCard

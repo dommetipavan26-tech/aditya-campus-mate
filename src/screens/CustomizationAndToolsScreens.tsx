@@ -45,6 +45,7 @@ import {
   FeatureIcon,
   ListGroup,
   ModalSheet,
+  ScallopedBadge,
   SectionCard,
   StatTile,
   StatusChip,
@@ -813,24 +814,83 @@ export function WrappedScreen() {
   const { snapshot, settings, updateSettings } = useApp();
   const [slide, setSlide] = useState(0);
 
+  const totalHeld = snapshot.attendance.reduce((s, c) => s + c.held, 0);
+  const totalAttended = snapshot.attendance.reduce((s, c) => s + c.attended, 0);
+  const overallPct = totalHeld > 0 ? Math.round((totalAttended / totalHeld) * 100) : 100;
+
+  const dayCounts = (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const).map((d) => ({
+    day: d,
+    count: snapshot.timetable.filter((t) => t.day === d).length,
+  }));
+  const busiest = [...dayCounts].sort((a, b) => b.count - a.count)[0] ?? { day: "Tue", count: 5 };
+  const fullDays: Record<string, string> = {
+    Mon: "Monday",
+    Tue: "Tuesday",
+    Wed: "Wednesday",
+    Thu: "Thursday",
+    Fri: "Friday",
+    Sat: "Saturday",
+  };
+
+  const bestCourse =
+    [...snapshot.attendance].sort((a, b) => b.percent - a.percent)[0] ?? snapshot.attendance[0];
+
   const slides = [
     {
-      badge: "SEMESTER WRAPPED",
-      big: snapshot.profile.semester,
-      sub: settings.wrappedHideName ? "Aditya University Student" : `${snapshot.profile.name} · ${snapshot.profile.rollNo}`,
-      detail: `${snapshot.courses.length} active subjects · ${snapshot.profile.branch}`,
+      id: "attendance",
+      bg: "#0F2A1F",
+      fg: "#ECFDF5",
+      muted: "#A7F3D0",
+      badgeBg: "#6EE7B7",
+      badgeFg: "#062317",
+      kicker: `${snapshot.profile.semester} · AUS`,
+      scallop: `${overallPct}%`,
+      scallopShape: "burst" as const,
+      headline: "You showed up.",
+      sub: `${totalAttended} of ${totalHeld} classes attended, across ${snapshot.attendance.length} courses.`,
     },
     {
-      badge: "ACADEMIC JOURNEY",
-      big: settings.wrappedHideGrades ? "Hidden" : `${snapshot.profile.cgpa.toFixed(2)} CGPA`,
-      sub: `${snapshot.profile.creditsEarned} credits earned across I–III Semesters`,
-      detail: settings.wrappedHideGrades ? "Grades privacy switch is on" : "Best semester: III Sem (8.32 SGPA)",
+      id: "intro",
+      bg: "#31279B",
+      fg: "#FFFFFF",
+      muted: "#C7D2FE",
+      badgeBg: "#E0E7FF",
+      badgeFg: "#1E1B4B",
+      kicker: `${snapshot.courses.length} COURSES · ${snapshot.profile.branch}`,
+      scallop: `IV26`,
+      scallopShape: "cookie9" as const,
+      headline: "Semester, wrapped",
+      sub: settings.wrappedHideName
+        ? "Let's check the receipts."
+        : `${snapshot.profile.name}, let's check the receipts.`,
     },
     {
-      badge: "TOP COURSE",
-      big: snapshot.attendance[4]?.abbr ?? "AI",
-      sub: `${snapshot.attendance[4]?.name ?? "Artificial Intelligence"}`,
-      detail: `${snapshot.attendance[4]?.percent.toFixed(1) ?? "92.3"}% attendance standing`,
+      id: "busiest",
+      bg: "#D8DFFF",
+      fg: "#272185",
+      muted: "#4338CA",
+      badgeBg: "#4F46E5",
+      badgeFg: "#FFFFFF",
+      kicker: "BUSIEST DAY",
+      scallop: busiest.day,
+      scallopShape: "sunny" as const,
+      headline: fullDays[busiest.day] ?? busiest.day,
+      sub: `${busiest.count} periods scheduled, back to back.`,
+    },
+    {
+      id: "top",
+      bg: "#FDE68A",
+      fg: "#272185",
+      muted: "#78350F",
+      badgeBg: "#F59E0B",
+      badgeFg: "#1F1600",
+      kicker: settings.wrappedHideGrades ? "TOP COURSE" : `CGPA ${snapshot.profile.cgpa.toFixed(2)}`,
+      scallop: bestCourse?.abbr ?? "TOP",
+      scallopShape: "cookie9" as const,
+      headline: bestCourse?.name ?? "Top Course",
+      sub: settings.wrappedHideGrades
+        ? `${bestCourse?.percent.toFixed(1) ?? "90.0"}% attendance · grades hidden`
+        : `${bestCourse?.percent.toFixed(1) ?? "90.0"}% standing · ${snapshot.profile.creditsEarned} credits earned`,
     },
   ];
 
@@ -843,36 +903,81 @@ export function WrappedScreen() {
         <div
           className="vm-card"
           style={{
-            background: "linear-gradient(155deg, var(--primary), var(--accent))",
-            color: "#fff",
-            padding: 24,
-            minHeight: 240,
+            background: cur.bg,
+            color: cur.fg,
+            borderColor: "transparent",
+            padding: 20,
+            minHeight: 330,
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
           }}
         >
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.4, opacity: 0.85 }}>{cur.badge}</div>
+          {/* Story Progress Segments matching wrapped.webp */}
           <div>
-            <div className="nums" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.15 }}>{cur.big}</div>
-            <div style={{ fontSize: 15, fontWeight: 600, marginTop: 8 }}>{cur.sub}</div>
-            <div style={{ fontSize: 13, opacity: 0.88, marginTop: 4 }}>{cur.detail}</div>
+            <div style={{ display: "flex", gap: 5, marginBottom: 16 }}>
+              {slides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  onClick={() => setSlide(idx)}
+                  aria-label={`Slide ${idx + 1}`}
+                  style={{
+                    flex: 1,
+                    height: 4,
+                    borderRadius: 99,
+                    border: "none",
+                    background: idx === slide ? cur.fg : `${cur.fg}38`,
+                    cursor: "pointer",
+                  }}
+                />
+              ))}
+            </div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: 1.1, color: cur.muted }}>
+              {cur.kicker}
+            </div>
           </div>
-          <div style={{ display: "flex", gap: 6, marginTop: 18 }}>
-            {slides.map((_, idx) => (
+
+          <div style={{ display: "flex", justifyContent: "center", padding: "18px 0" }}>
+            <ScallopedBadge shape={cur.scallopShape} size={132} fill={cur.badgeBg} color={cur.badgeFg}>
+              <span className="nums" style={{ fontSize: 34, fontWeight: 900, letterSpacing: "-0.04em" }}>
+                {cur.scallop}
+              </span>
+            </ScallopedBadge>
+          </div>
+
+          <div>
+            <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em" }}>
+              {cur.headline}
+            </div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: cur.muted, marginTop: 6 }}>
+              {cur.sub}
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, gap: 8 }}>
               <button
-                key={idx}
-                onClick={() => setSlide(idx)}
+                className="vm-btn outline"
                 style={{
                   flex: 1,
-                  height: 6,
-                  borderRadius: 99,
-                  border: "none",
-                  background: idx === slide ? "#fff" : "rgba(255,255,255,0.32)",
-                  cursor: "pointer",
+                  borderColor: `${cur.fg}44`,
+                  color: cur.fg,
+                  padding: "7px 10px",
                 }}
-              />
-            ))}
+                onClick={() => setSlide((s) => (s - 1 + slides.length) % slides.length)}
+              >
+                <ArrowLeft size={15} /> Previous
+              </button>
+              <button
+                className="vm-btn outline"
+                style={{
+                  flex: 1,
+                  borderColor: `${cur.fg}44`,
+                  color: cur.fg,
+                  padding: "7px 10px",
+                }}
+                onClick={() => setSlide((s) => (s + 1) % slides.length)}
+              >
+                Next <ArrowRight size={15} />
+              </button>
+            </div>
           </div>
         </div>
 

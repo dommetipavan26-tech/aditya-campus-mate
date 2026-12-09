@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpen, CalendarMinus, Minus, Plus, RotateCcw } from "lucide-react";
+import { BookOpen, CalendarMinus, FlaskConical, Layers, Minus, Plus, RotateCcw } from "lucide-react";
 import {
   ATTENDANCE_THRESHOLD,
   attendanceGoalSplit,
@@ -10,7 +10,9 @@ import { useApp } from "../state/appStore";
 import {
   AttendanceLine,
   ConnectedChoice,
+  KindChip,
   ModalSheet,
+  ScallopedBadge,
   SectionCard,
   StatTile,
   StatusChip,
@@ -38,6 +40,7 @@ export function AttendanceScreen() {
   const totalHeld = snapshot.attendance.reduce((s, c) => s + c.held, 0);
   const totalAttended = snapshot.attendance.reduce((s, c) => s + c.attended, 0);
   const overallPct = totalHeld > 0 ? (totalAttended / totalHeld) * 100 : 100;
+  const goal = settings.tunables.attendanceGoal || ATTENDANCE_THRESHOLD;
 
   return (
     <>
@@ -48,114 +51,267 @@ export function AttendanceScreen() {
           <>
             {settings.calculatedInsights && (
               <button
-                className="icon-btn tonal"
+                className="icon-btn"
+                style={{ borderRadius: 999 }}
                 onClick={() => setSkipSheetOpen(true)}
                 title="Plan skip days across all subjects"
               >
-                <CalendarMinus size={18} />
+                <CalendarMinus size={17} />
               </button>
             )}
             <button
               className="icon-btn"
+              style={{ borderRadius: 999 }}
               onClick={() => setGuideOpen(true)}
               title="How the numbers work"
             >
-              <BookOpen size={18} />
+              <BookOpen size={17} />
             </button>
           </>
         }
       />
 
       <div className="screen-scroll">
-        {/* Summary Card matching StudentProfile.aspx TOTAL row */}
-        <SectionCard
-          title="Overall IV Semester Attendance"
-          subtitle={`Source: ShowStudentProfileNew (${totalAttended} / ${totalHeld} classes)`}
-          right={
-            <StatusChip
-              label={totalHeld > 0 ? `${overallPct.toFixed(1)}%` : "Day 1"}
-              tone={totalHeld === 0 ? "neutral" : overallPct >= 75 ? "success" : "danger"}
-            />
-          }
-        >
-          <AttendanceLine
-            percent={totalHeld > 0 ? overallPct : 0}
-            color={overallPct >= 75 ? "var(--success)" : "var(--danger)"}
-            height={12}
-          />
-          {snapshot.id === "day1" && (
-            <div style={{ marginTop: 8, fontSize: 12, color: "var(--muted-fg)" }}>
-              Note: Campus Connect's <code>StudentAttendance.aspx</code> currently redirects to an error page;
-              Aditya Mate automatically reads from <code>StudentProfile.aspx/ShowStudentProfileNew</code>.
-            </div>
-          )}
-        </SectionCard>
-
         {labsCount > 0 && (
           <ConnectedChoice
             options={[
-              { id: "all", label: "All", badge: snapshot.attendance.length },
-              { id: "theory", label: "Theory", badge: snapshot.attendance.length - labsCount },
-              { id: "lab", label: "Lab", badge: labsCount },
+              { id: "all", label: "All", icon: Layers, badge: snapshot.attendance.length },
+              { id: "theory", label: "Theory", icon: BookOpen, badge: snapshot.attendance.length - labsCount },
+              { id: "lab", label: "Lab", icon: FlaskConical, badge: labsCount },
             ]}
             value={filter}
             onChange={setFilter}
           />
         )}
 
-        {filtered.map((c) => {
-          const safe = c.held === 0 || c.percent >= ATTENDANCE_THRESHOLD;
-          const goal = settings.tunables.attendanceGoal || ATTENDANCE_THRESHOLD;
-          const split = attendanceGoalSplit(goal, c.attended, c.held, c.upcomingRemaining + c.unposted);
-
-          return (
-            <SectionCard
-              key={c.key}
-              onClick={() => setOpenCourse(c)}
-              title={c.name}
-              subtitle={`${c.code} (${c.abbr}) · ${c.faculty}`}
-              right={
-                <StatusChip
-                  label={c.held > 0 ? `${c.percent.toFixed(1)}%` : "0 / " + c.held}
-                  tone={c.held === 0 ? "neutral" : safe ? "success" : "danger"}
-                />
+        {/* Compact Overall Attendance Banner */}
+        <SectionCard>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <ScallopedBadge
+              shape={totalHeld === 0 ? "circle" : overallPct >= goal + 3 ? "cookie9" : overallPct >= goal ? "sunny" : "burst"}
+              size={60}
+              fill={
+                totalHeld === 0
+                  ? "var(--surface-high)"
+                  : overallPct >= goal
+                    ? "var(--success-subtle)"
+                    : "var(--danger-subtle)"
+              }
+              color={
+                totalHeld === 0
+                  ? "var(--muted-fg)"
+                  : overallPct >= goal
+                    ? "var(--on-success-subtle)"
+                    : "var(--on-danger-subtle)"
               }
             >
-              <AttendanceLine
-                percent={c.held > 0 ? c.percent : 0}
-                color={c.held === 0 ? "var(--muted-fg)" : safe ? "var(--success)" : "var(--danger)"}
-              />
+              <span className="nums" style={{ fontSize: 16, fontWeight: 800 }}>
+                {totalHeld > 0 ? `${Math.round(overallPct)}%` : "0%"}
+              </span>
+            </ScallopedBadge>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Overall Standing</div>
+              <div className="nums" style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 2 }}>
+                {totalAttended} / {totalHeld} attended · Goal {goal}%
+              </div>
+              <div style={{ marginTop: 8 }}>
+                <AttendanceLine
+                  percent={totalHeld > 0 ? overallPct : 0}
+                  color={overallPct >= goal ? "var(--success)" : "var(--danger)"}
+                  threshold={goal}
+                />
+              </div>
+            </div>
+          </div>
+          {snapshot.id === "day1" && (
+            <div style={{ marginTop: 10, fontSize: 11.5, color: "var(--muted-fg)" }}>
+              Extracted directly from <code>ShowStudentProfileNew</code> (Day-1 mode).
+            </div>
+          )}
+        </SectionCard>
+
+        {/* Course Cards matching CourseCard.kt & Outlook.kt */}
+        {filtered.map((c) => {
+          const safe = c.held === 0 || c.percent >= goal;
+          const borderLine = c.held > 0 && c.percent >= goal && c.percent < goal + 3;
+          const leftTotal = c.upcomingRemaining + c.unposted;
+          const split = attendanceGoalSplit(goal, c.attended, c.held, leftTotal);
+          const badgeShape =
+            c.held === 0 ? "circle" : !safe ? "burst" : borderLine ? "sunny" : "cookie9";
+          const toneFill =
+            c.held === 0
+              ? "var(--surface-high)"
+              : !safe
+                ? "var(--danger-subtle)"
+                : borderLine
+                  ? "var(--warning-subtle)"
+                  : "var(--success-subtle)";
+          const toneInk =
+            c.held === 0
+              ? "var(--muted-fg)"
+              : !safe
+                ? "var(--on-danger-subtle)"
+                : borderLine
+                  ? "var(--on-warning-subtle)"
+                  : "var(--on-success-subtle)";
+          const barColor =
+            c.held === 0
+              ? "var(--muted-fg)"
+              : !safe
+                ? "var(--danger)"
+                : borderLine
+                  ? "var(--warning)"
+                  : "var(--success)";
+
+          return (
+            <SectionCard key={c.key} onClick={() => setOpenCourse(c)}>
+              {/* Top Row: Left Scalloped Badge + Title / KindChip / Code */}
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <ScallopedBadge shape={badgeShape} size={62} fill={toneFill} color={toneInk}>
+                  <span className="nums" style={{ fontSize: 18, fontWeight: 800, letterSpacing: "-0.02em" }}>
+                    {c.held > 0 ? `${Math.round(c.percent)}%` : "0%"}
+                  </span>
+                </ScallopedBadge>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 16, lineHeight: 1.25 }}>{c.name}</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 5, flexWrap: "wrap" }}>
+                    <KindChip isLab={c.isLab} />
+                    <span className="nums" style={{ fontSize: 12, color: "var(--muted-fg)", fontWeight: 600 }}>
+                      {c.code}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Middle Progress Line with Vertical 75% Marker Tick */}
+              <div style={{ marginTop: 12, marginBottom: 8 }}>
+                <AttendanceLine percent={c.held > 0 ? c.percent : 0} color={barColor} threshold={goal} />
+              </div>
+
+              {/* Attended / Held Row + Advice Pill */}
               <div
                 style={{
-                  marginTop: 10,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
+                  gap: 8,
                   flexWrap: "wrap",
-                  gap: 6,
-                  fontSize: 12,
                 }}
               >
-                <span className="nums" style={{ color: "var(--muted-fg)", fontWeight: 600 }}>
-                  {c.attended} attended of {c.held} held
-                  {c.unposted > 0 ? ` · ${c.unposted} unposted` : ""}
+                <span className="nums" style={{ fontSize: 13.5 }}>
+                  <strong>{c.attended}</strong>
+                  <span style={{ color: "var(--muted-fg)" }}>/{c.held}</span>
+                  {c.unposted > 0 && (
+                    <span style={{ color: "var(--muted-fg)", fontSize: 12 }}> · {c.unposted} unposted</span>
+                  )}
                 </span>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {c.isLab && <StatusChip label="Lab" tone="lab" />}
-                  {settings.calculatedInsights && settings.showSkipAdvice && c.held > 0 && (
-                    <StatusChip
-                      label={
-                        split.mustAttend === null
-                          ? `Can't reach ${goal}%`
-                          : split.mustAttend > 0
+                {settings.calculatedInsights && settings.showSkipAdvice && c.held > 0 && (
+                  <StatusChip
+                    label={
+                      split.mustAttend === null
+                        ? `Short of ${goal}%`
+                        : split.mustAttend > 0
                           ? `Attend ${split.mustAttend}`
-                          : `Can skip ${split.canMiss}`
-                      }
-                      tone={split.mustAttend === null ? "danger" : split.mustAttend > 0 ? "warning" : "success"}
-                    />
+                          : split.canMiss === 0
+                            ? "Don't skip"
+                            : `Can skip ${split.canMiss}`
+                    }
+                    tone={
+                      split.mustAttend === null
+                        ? "danger"
+                        : split.mustAttend > 0
+                          ? "warning"
+                          : split.canMiss === 0
+                            ? "neutral"
+                            : "success"
+                    }
+                  />
+                )}
+              </div>
+
+              {/* Connected Split Outlook Row (Outlook.kt) */}
+              {settings.calculatedInsights && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    display: "flex",
+                    gap: 3,
+                  }}
+                >
+                  {leftTotal === 0 ? (
+                    <div
+                      style={{
+                        flex: 1,
+                        borderRadius: "calc(16px * var(--corner-scale))",
+                        background: "var(--surface)",
+                        padding: "9px 12px",
+                        fontSize: 12.5,
+                        color: "var(--muted-fg)",
+                        textAlign: "center",
+                        fontWeight: 600,
+                      }}
+                    >
+                      No classes left this semester
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          flex: 1.25,
+                          background: "var(--surface)",
+                          padding: "9px 12px",
+                          borderRadius:
+                            "calc(16px * var(--corner-scale)) calc(6px * var(--corner-scale)) calc(6px * var(--corner-scale)) calc(16px * var(--corner-scale))",
+                        }}
+                      >
+                        <div className="nums" style={{ fontSize: 14.5, fontWeight: 800 }}>
+                          {c.upcomingRemaining}
+                          {c.unposted > 0 ? `+${c.unposted}` : ""}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--muted-fg)", fontWeight: 600 }}>left</div>
+                      </div>
+
+                      {settings.showSkipAdvice && (
+                        <div
+                          style={{
+                            flex: 1,
+                            background: split.mustAttend === null ? "var(--danger-subtle)" : "var(--surface)",
+                            color: split.mustAttend === null ? "var(--on-danger-subtle)" : "var(--fg)",
+                            padding: "9px 10px",
+                            borderRadius: "calc(6px * var(--corner-scale))",
+                          }}
+                        >
+                          <div className="nums" style={{ fontSize: 14.5, fontWeight: 800 }}>
+                            {split.mustAttend === null
+                              ? "–"
+                              : safe
+                                ? split.canMiss
+                                : split.mustAttend}
+                          </div>
+                          <div style={{ fontSize: 11.5, opacity: 0.78, fontWeight: 600 }}>
+                            {split.mustAttend === null ? `short` : safe ? "to spare" : "needed"}
+                          </div>
+                        </div>
+                      )}
+
+                      <div
+                        style={{
+                          flex: 1,
+                          background: "var(--surface)",
+                          padding: "9px 12px",
+                          borderRadius:
+                            "calc(6px * var(--corner-scale)) calc(16px * var(--corner-scale)) calc(16px * var(--corner-scale)) calc(6px * var(--corner-scale))",
+                        }}
+                      >
+                        <div className="nums" style={{ fontSize: 14.5, fontWeight: 800 }}>
+                          {Math.floor(split.bestPercent)}%
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--muted-fg)", fontWeight: 600 }}>max</div>
+                      </div>
+                    </>
                   )}
                 </div>
-              </div>
+              )}
             </SectionCard>
           );
         })}
@@ -176,13 +332,12 @@ export function AttendanceScreen() {
         <ModalSheet title="How the numbers work" onClose={() => setGuideOpen(false)}>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 13.5 }}>
             <p style={{ margin: 0 }}>
-              <strong>75% Attendance Rule:</strong> Aditya University checks overall and subject-wise attendance
-              against the <strong>75% threshold</strong> before End-Semester / Mid examinations.
+              <strong>75% Attendance Rule:</strong> Aditya University checks subject-wise and overall
+              attendance against the <strong>75% threshold</strong> before End-Semester / Mid examinations.
             </p>
             <p style={{ margin: 0, color: "var(--muted-fg)" }}>
-              <strong>What-If Calculator:</strong> Tap any course card to simulate attending, skipping, or
-              pending On-Duty (OD) approvals and see the exact number of classes you can miss or must attend
-              to finish at 75%, 80%, 85%, or 90%.
+              <strong>Know Before You Skip:</strong> Tap any course card to simulate attending, skipping, or
+              On-Duty approvals and preview the exact final percentage range.
             </p>
           </div>
         </ModalSheet>
@@ -209,6 +364,11 @@ function CourseCalculatorModal({
   const left = course.upcomingRemaining + course.unposted;
   const split = attendanceGoalSplit(goal, course.attended, course.held, left);
   const resetActive = attend > 0 || skip > 0 || od > 0;
+  const canMissNow = Math.max(0, Math.floor(proj.attended / (goal / 100) - proj.total));
+  const mustAttendNow = Math.max(
+    0,
+    Math.ceil(((goal / 100) * proj.total - proj.attended) / (1 - goal / 100))
+  );
 
   return (
     <ModalSheet title={`${course.abbr} · ${course.name}`} onClose={onClose}>
@@ -228,7 +388,7 @@ function CourseCalculatorModal({
           <>
             <div
               style={{
-                borderRadius: "calc(20px * var(--corner-scale))",
+                borderRadius: "calc(22px * var(--corner-scale))",
                 background: resetActive
                   ? proj.safe
                     ? "var(--success-subtle)"
@@ -243,7 +403,7 @@ function CourseCalculatorModal({
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontWeight: 700, fontSize: 14 }}>What if</span>
+                <span style={{ fontWeight: 700, fontSize: 14 }}>Know before you skip</span>
                 <button
                   className="vm-btn ghost"
                   disabled={!resetActive}
@@ -256,29 +416,53 @@ function CourseCalculatorModal({
                   <RotateCcw size={14} /> Reset
                 </button>
               </div>
-              <div style={{ fontSize: 12, opacity: 0.85 }}>
-                Using {course.attended} of {course.held} classes
-                {course.unposted > 0 ? ` · ${course.unposted} not posted` : ""}
+              <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 8 }}>
+                <ScallopedBadge
+                  shape={proj.safe ? "cookie9" : "burst"}
+                  size={82}
+                  fill={proj.safe ? "var(--success)" : "var(--danger)"}
+                  color="var(--bg)"
+                >
+                  <span className="nums" style={{ fontSize: 20, fontWeight: 800 }}>
+                    {proj.label}%
+                  </span>
+                </ScallopedBadge>
+                <div style={{ flex: 1 }}>
+                  <div className="nums" style={{ fontSize: 13.5, fontWeight: 700 }}>
+                    {proj.attended} of {proj.total} classes attended
+                  </div>
+                  <div style={{ fontSize: 12.5, opacity: 0.85, marginTop: 3 }}>
+                    {proj.safe
+                      ? `You can miss ${canMissNow} more classes and stay at ${goal}%.`
+                      : `Attend the next ${mustAttendNow} classes to reach ${goal}%.`}
+                  </div>
+                  {proj.deltaLabel && (
+                    <div style={{ marginTop: 6 }}>
+                      <StatusChip label={proj.deltaLabel} tone={proj.safe ? "success" : "danger"} />
+                    </div>
+                  )}
+                </div>
               </div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 10, margin: "6px 0 10px" }}>
-                <span className="nums" style={{ fontSize: 44, fontWeight: 800, lineHeight: 1 }}>
-                  {proj.label}%
-                </span>
-                {proj.deltaLabel && (
-                  <StatusChip label={proj.deltaLabel} tone={proj.safe ? "success" : "danger"} />
-                )}
+              <div style={{ marginTop: 12 }}>
+                <AttendanceLine
+                  percent={proj.percent}
+                  color={proj.safe ? "var(--success)" : "var(--danger)"}
+                  threshold={goal}
+                  haloColor={
+                    resetActive
+                      ? proj.safe
+                        ? "var(--success-subtle)"
+                        : "var(--danger-subtle)"
+                      : "var(--surface)"
+                  }
+                />
               </div>
-              <AttendanceLine
-                percent={proj.percent}
-                color={proj.safe ? "var(--success)" : "var(--danger)"}
-                height={12}
-              />
             </div>
 
             <SectionCard>
-              <StepperRow label="Attend classes" value={attend} onChange={setAttend} />
+              <StepperRow label="Attend a class" value={attend} onChange={setAttend} />
               <hr style={{ border: "none", borderTop: "1px solid var(--border)", margin: "10px 0" }} />
-              <StepperRow label="Skip classes" value={skip} onChange={setSkip} />
+              <StepperRow label="Skip a class" value={skip} onChange={setSkip} />
               {course.held - course.attended > 0 && (
                 <>
                   <hr style={{ border: "none", borderTop: "1px solid var(--border)", margin: "10px 0" }} />
@@ -292,7 +476,10 @@ function CourseCalculatorModal({
               )}
             </SectionCard>
 
-            <SectionCard title={`To finish at ${goal}%`} subtitle={`${left} classes remaining · best possible ${Math.floor(split.bestPercent)}%`}>
+            <SectionCard
+              title={`To finish at ${goal}%`}
+              subtitle={`${left} classes remaining · best possible ${Math.floor(split.bestPercent)}%`}
+            >
               <ConnectedChoice
                 options={[
                   { id: "75", label: "75%" },
@@ -321,19 +508,20 @@ function CourseCalculatorModal({
                   style={{ width: "100%", marginTop: 10 }}
                   onClick={() => {
                     setAttend(split.mustAttend ?? 0);
-                    setSkip(split.canMiss);
-                    setOd(0);
+                    setSkip(Math.max(0, left - (split.mustAttend ?? 0)));
                   }}
                 >
-                  Try it ({split.mustAttend} attend, {split.canMiss} skip)
+                  Apply finish plan to What-If
                 </button>
               )}
             </SectionCard>
           </>
         ) : (
-          <SectionCard title="Recent Class History">
+          <SectionCard title="Recent class postings" subtitle={`${course.faculty} · ${course.code}`}>
             {course.history.length === 0 ? (
-              <div style={{ fontSize: 13, color: "var(--muted-fg)" }}>No class logs recorded yet.</div>
+              <div style={{ fontSize: 13, color: "var(--muted-fg)" }}>
+                No per-session log rows published yet (counts come from Campus Connect summary).
+              </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {course.history.map((h, i) => (
@@ -343,16 +531,18 @@ function CourseCalculatorModal({
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "space-between",
-                      fontSize: 13,
+                      padding: "8px 10px",
+                      borderRadius: 12,
+                      background: "var(--surface)",
                     }}
                   >
                     <div>
-                      <div className="nums" style={{ fontWeight: 600 }}>{h.date}</div>
-                      {h.topic && <div style={{ fontSize: 11.5, color: "var(--muted-fg)" }}>{h.topic}</div>}
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{h.topic ?? "Session"}</div>
+                      <div style={{ fontSize: 11.5, color: "var(--muted-fg)" }}>{h.date}</div>
                     </div>
                     <StatusChip
-                      label={h.status === "P" ? "Present" : h.status === "OD" ? "On Duty" : "Absent"}
-                      tone={h.status === "P" ? "success" : h.status === "OD" ? "accent" : "danger"}
+                      label={h.status}
+                      tone={h.status === "P" || h.status === "OD" ? "success" : "danger"}
                     />
                   </div>
                 ))}
@@ -368,13 +558,13 @@ function CourseCalculatorModal({
 function StepperRow({
   label,
   value,
-  max = 40,
+  max = 30,
   onChange,
 }: {
   label: string;
   value: number;
   max?: number;
-  onChange: (n: number) => void;
+  onChange: (next: number) => void;
 }) {
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -384,16 +574,18 @@ function StepperRow({
           className="icon-btn"
           onClick={() => onChange(Math.max(0, value - 1))}
           disabled={value <= 0}
+          aria-label={`Decrease ${label}`}
         >
           <Minus size={16} />
         </button>
-        <span className="nums" style={{ minWidth: 24, textAlign: "center", fontWeight: 700 }}>
+        <span className="nums" style={{ minWidth: 26, textAlign: "center", fontWeight: 800, fontSize: 16 }}>
           {value}
         </span>
         <button
           className="icon-btn tonal"
           onClick={() => onChange(Math.min(max, value + 1))}
           disabled={value >= max}
+          aria-label={`Increase ${label}`}
         >
           <Plus size={16} />
         </button>
@@ -404,38 +596,38 @@ function StepperRow({
 
 function SkipDaysPlannerModal({ onClose }: { onClose: () => void }) {
   const { snapshot } = useApp();
-  const [daysOff, setDaysOff] = useState(1);
+  const [skipDays, setSkipDays] = useState(1);
 
   return (
-    <ModalSheet title="Plan days to skip" onClose={onClose}>
+    <ModalSheet title="Plan skip days across timetable" onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <SectionCard title="Simulate missing full days" subtitle="Estimates impact using your weekly timetable periods">
-          <StepperRow label="Days to skip" value={daysOff} max={10} onChange={setDaysOff} />
+        <SectionCard title="Simulate missing full days">
+          <StepperRow label="Days to skip" value={skipDays} max={10} onChange={setSkipDays} />
         </SectionCard>
         {snapshot.attendance.map((c) => {
-          const perDay = Math.max(1, Math.round(snapshot.timetable.filter((t) => t.courseCode === c.code).length / 5));
-          const extraMissed = perDay * daysOff;
-          const proj = projectAttendance(c, 0, extraMissed, 0);
+          const classesPerDay = c.isLab ? 2 : 1;
+          const proj = projectAttendance(c, 0, skipDays * classesPerDay, 0);
           return (
             <div
               key={c.key}
+              className="vm-card"
               style={{
                 display: "flex",
-                alignItems: "center",
                 justifyContent: "space-between",
-                padding: "10px 12px",
-                borderRadius: "calc(14px * var(--corner-scale))",
-                background: "var(--card)",
-                border: "1px solid var(--border)",
+                alignItems: "center",
+                padding: "12px 14px",
               }}
             >
               <div>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{c.abbr} · {c.name}</div>
-                <div style={{ fontSize: 11.5, color: "var(--muted-fg)" }}>
-                  +{extraMissed} missed classes ({c.percent.toFixed(1)}% → {proj.label}%)
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{c.abbr} · {c.name}</div>
+                <div className="nums" style={{ fontSize: 12, color: "var(--muted-fg)" }}>
+                  {c.attended}/{c.held} → {proj.attended}/{proj.total}
                 </div>
               </div>
-              <StatusChip label={`${proj.label}%`} tone={proj.safe ? "success" : "danger"} />
+              <StatusChip
+                label={`${proj.label}%`}
+                tone={proj.safe ? "success" : "danger"}
+              />
             </div>
           );
         })}

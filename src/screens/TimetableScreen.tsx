@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
-import { Clock, MapPin, Printer, User } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, Check, Clock, Columns2, MapPin, Printer, User } from "lucide-react";
 import { buildDayBlocks, MergedTimetableBlock } from "../data/adityaAnalytics";
 import { DayCode } from "../data/adityaTypes";
 import { useApp } from "../state/appStore";
 import {
-  ConnectedChoice,
+  KindChip,
   ModalSheet,
+  ScallopedBadge,
   SectionCard,
   StatusChip,
   TopBar,
@@ -13,14 +14,78 @@ import {
 
 const DAYS: DayCode[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+const FULL_DAY: Record<DayCode, string> = {
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+  Sat: "Saturday",
+};
+
+function shortBuilding(building: string): string {
+  if (!building) return "";
+  if (/ramanujan/i.test(building)) return "RB";
+  if (/bill gates/i.test(building)) return "BG";
+  if (/visvesvaraya/i.test(building)) return "VB";
+  return building
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}
+
+function formatCountdown(targetSec: number, ends: boolean): { value: string; suffix: string } {
+  const diff = Math.max(0, targetSec);
+  const h = Math.floor(diff / 3600);
+  const m = Math.floor((diff % 3600) / 60);
+  const s = diff % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const value = h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  return { value, suffix: ends ? "until it ends" : "until it starts" };
+}
+
 export function TimetableScreen() {
   const { settings, updateSettings, snapshot, pushScreen } = useApp();
   const [selectedDay, setSelectedDay] = useState<DayCode>(() => {
-    const idx = new Date().getDay(); // 0=Sun, 1=Mon...
+    const idx = new Date().getDay();
     return idx >= 1 && idx <= 6 ? DAYS[idx - 1] : "Mon";
   });
   const [selectedBlock, setSelectedBlock] = useState<MergedTimetableBlock | null>(null);
+  const [nowSec, setNowSec] = useState<number>(() => {
+    const d = new Date();
+    return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+  });
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const d = new Date();
+      setNowSec(d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const weekMeta = useMemo(() => {
+    const now = new Date();
+    const jsDay = now.getDay();
+    const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
+    const todayIdx = jsDay >= 1 && jsDay <= 6 ? jsDay - 1 : -1;
+    const monday = new Date(now);
+    monday.setDate(now.getDate() + mondayOffset);
+    return DAYS.map((day, i) => {
+      const dt = new Date(monday);
+      dt.setDate(monday.getDate() + i);
+      return {
+        day,
+        dateNum: dt.getDate(),
+        fullDate: dt.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }),
+        isToday: i === todayIdx,
+        count: buildDayBlocks(day, snapshot.timetable, snapshot.periodTimings).length,
+      };
+    });
+  }, [snapshot.timetable, snapshot.periodTimings]);
+
+  const activeDayMeta = weekMeta.find((m) => m.day === selectedDay) ?? weekMeta[0];
   const dayBlocks = useMemo(
     () => buildDayBlocks(selectedDay, snapshot.timetable, snapshot.periodTimings),
     [selectedDay, snapshot.timetable, snapshot.periodTimings]
@@ -31,8 +96,24 @@ export function TimetableScreen() {
     [snapshot.attendance]
   );
 
-  // Simulated "now" focus class for the testing UI
-  const focusBlock = dayBlocks[0] ?? null;
+  const nowMin = Math.floor(nowSec / 60);
+  const isToday = activeDayMeta.isToday;
+
+  const liveBlock = isToday
+    ? dayBlocks.find((b) => nowMin >= b.startMin && nowMin < b.endMin) ?? null
+    : null;
+  const nextBlock = isToday
+    ? dayBlocks.find((b) => nowMin < b.startMin) ?? null
+    : dayBlocks[0] ?? null;
+  const focusBlock = liveBlock ?? nextBlock ?? dayBlocks[0] ?? null;
+
+  const remainingCount = isToday
+    ? dayBlocks.filter((b) => nowMin < b.endMin).length
+    : dayBlocks.length;
+
+  const daySpanStart = dayBlocks[0]?.startMin ?? 9 * 60 + 30;
+  const daySpanEnd = dayBlocks[dayBlocks.length - 1]?.endMin ?? 16 * 60 + 30;
+  const daySpanTotal = Math.max(1, daySpanEnd - daySpanStart);
 
   return (
     <>
@@ -40,133 +121,525 @@ export function TimetableScreen() {
         title="Timetable"
         showBack={false}
         actions={
-          <button
-            className="icon-btn tonal"
-            onClick={() => window.print()}
-            title="Print / Export Timetable PDF"
-          >
-            <Printer size={18} />
-          </button>
+          <>
+            <button
+              className="icon-btn"
+              style={{ borderRadius: 999 }}
+              onClick={() =>
+                updateSettings({
+                  timetableView: settings.timetableView === "agenda" ? "weekly" : "agenda",
+                })
+              }
+              title={
+                settings.timetableView === "agenda" ? "Switch to weekly grid" : "Switch to day agenda"
+              }
+            >
+              {settings.timetableView === "agenda" ? <Columns2 size={17} /> : <CalendarDays size={17} />}
+            </button>
+            <button
+              className="icon-btn"
+              style={{ borderRadius: 999 }}
+              onClick={() => window.print()}
+              title="Print / Export Timetable PDF"
+            >
+              <Printer size={17} />
+            </button>
+          </>
         }
       />
-      <div className="screen-scroll">
-        <ConnectedChoice
-          options={[
-            { id: "agenda", label: "Agenda" },
-            { id: "weekly", label: "Weekly grid" },
-          ]}
-          value={settings.timetableView}
-          onChange={(v) => updateSettings({ timetableView: v })}
-        />
 
+      <div className="screen-scroll">
         {settings.timetableView === "agenda" ? (
           <>
-            {/* Week Strip */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 6 }}>
-              {DAYS.map((d) => {
-                const active = d === selectedDay;
-                const count = buildDayBlocks(d, snapshot.timetable, snapshot.periodTimings).length;
+            {/* Week Strip (matching vitap-mate WeekStrip.kt) */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 4 }}>
+              {weekMeta.map((m) => {
+                const selected = m.day === selectedDay;
+                const dots = Math.min(5, m.count);
                 return (
                   <button
-                    key={d}
-                    onClick={() => setSelectedDay(d)}
+                    key={m.day}
+                    onClick={() => setSelectedDay(m.day)}
                     style={{
-                      padding: "10px 4px",
-                      borderRadius: "calc(16px * var(--corner-scale))",
-                      border: `1.5px solid ${active ? "var(--primary)" : "var(--border)"}`,
-                      background: active ? "var(--primary)" : "var(--card)",
-                      color: active ? "var(--on-primary)" : "var(--fg)",
+                      padding: "8px 4px",
+                      borderRadius: "calc(20px * var(--corner-scale))",
+                      border:
+                        m.isToday && !selected
+                          ? "1.5px solid var(--primary)"
+                          : "1.5px solid transparent",
+                      background: selected ? "var(--primary)" : "transparent",
+                      color: selected
+                        ? "var(--on-primary)"
+                        : m.isToday
+                          ? "var(--primary)"
+                          : m.count === 0
+                            ? "var(--muted-fg)"
+                            : "var(--fg)",
                       display: "flex",
                       flexDirection: "column",
                       alignItems: "center",
                       gap: 2,
                       cursor: "pointer",
+                      transition: "all var(--motion-duration) ease",
                     }}
                   >
-                    <span style={{ fontSize: 12, fontWeight: 700 }}>{d}</span>
-                    <span className="nums" style={{ fontSize: 11, opacity: active ? 0.9 : 0.65 }}>
-                      {count} {count === 1 ? "blk" : "blks"}
+                    <span style={{ fontSize: 11, fontWeight: 600, opacity: selected ? 0.9 : 0.78 }}>
+                      {m.day}
                     </span>
+                    <span className="nums" style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.15 }}>
+                      {m.dateNum}
+                    </span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 2.5,
+                        height: 6,
+                        marginTop: 2,
+                      }}
+                    >
+                      {Array.from({ length: dots }).map((_, idx) => (
+                        <span
+                          key={idx}
+                          style={{
+                            width: 4,
+                            height: 4,
+                            borderRadius: 999,
+                            background: selected ? "var(--on-primary)" : "var(--muted-fg)",
+                            opacity: selected ? 0.85 : 0.7,
+                          }}
+                        />
+                      ))}
+                    </div>
                   </button>
                 );
               })}
             </div>
 
-            {/* Focus / Next Class Hero */}
+            {/* Day Heading + Multi-Segment DayBar */}
+            <div style={{ padding: "4px 2px 2px" }}>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.02em" }}>
+                  {activeDayMeta.isToday ? "Today" : FULL_DAY[selectedDay]}
+                </span>
+              </div>
+              <div className="nums" style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 1 }}>
+                {activeDayMeta.fullDate}
+                {dayBlocks.length > 0
+                  ? `  ·  ${dayBlocks[0].start} – ${dayBlocks[dayBlocks.length - 1].end}`
+                  : ""}
+              </div>
+
+              {dayBlocks.length > 0 && (
+                <div
+                  style={{
+                    position: "relative",
+                    height: 12,
+                    marginTop: 10,
+                    display: "flex",
+                    alignItems: "center",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "100%",
+                      height: 2,
+                      background: "var(--surface-high)",
+                      borderRadius: 999,
+                    }}
+                  />
+                  {dayBlocks.map((b) => {
+                    const leftPct = ((b.startMin - daySpanStart) / daySpanTotal) * 100;
+                    const widthPct = Math.max(4, ((b.endMin - b.startMin) / daySpanTotal) * 100);
+                    const doneRatio = !isToday
+                      ? 1
+                      : nowMin >= b.endMin
+                        ? 1
+                        : nowMin <= b.startMin
+                          ? 0
+                          : (nowMin - b.startMin) / (b.endMin - b.startMin);
+                    const color = b.isLab ? "var(--lab)" : "var(--accent)";
+                    const subtle = b.isLab ? "var(--lab-subtle)" : "var(--accent-subtle)";
+                    return (
+                      <div
+                        key={`${b.courseCode}-${b.startPeriod}`}
+                        style={{
+                          position: "absolute",
+                          left: `${leftPct}%`,
+                          width: `calc(${widthPct}% - 2px)`,
+                          height: 6,
+                          borderRadius: 999,
+                          background: subtle,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${Math.round(doneRatio * 100)}%`,
+                            height: "100%",
+                            background: color,
+                            borderRadius: 999,
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                  {isToday && nowMin >= daySpanStart && nowMin <= daySpanEnd && (
+                    <span
+                      style={{
+                        position: "absolute",
+                        left: `${((nowMin - daySpanStart) / daySpanTotal) * 100}%`,
+                        width: 3,
+                        height: 12,
+                        borderRadius: 999,
+                        background: "var(--fg)",
+                        transform: "translateX(-50%)",
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Featured Next / Now Focus Card (FocusCard.kt) */}
             {focusBlock && (
-              <SectionCard
-                title={`Next · ${focusBlock.courseName}`}
-                subtitle={`${focusBlock.courseCode} · ${focusBlock.building}, ${focusBlock.room}`}
-                right={<StatusChip label={`Period ${focusBlock.startPeriod}${focusBlock.endPeriod > focusBlock.startPeriod ? `–${focusBlock.endPeriod}` : ""}`} tone="accent" />}
+              <div
+                className="vm-card"
+                onClick={() => setSelectedBlock(focusBlock)}
                 style={{
-                  background: "var(--accent-subtle)",
-                  color: "var(--on-accent-subtle)",
+                  background: liveBlock
+                    ? "var(--accent)"
+                    : isToday
+                      ? "var(--accent-subtle)"
+                      : "var(--card)",
+                  color: liveBlock
+                    ? "var(--on-primary)"
+                    : isToday
+                      ? "var(--on-accent-subtle)"
+                      : "var(--fg)",
                   borderColor: "transparent",
+                  padding: 20,
+                  cursor: "pointer",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }}>
-                    <Clock size={15} />
-                    <span>{focusBlock.start} – {focusBlock.end}</span>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    {focusBlock.isLab && <StatusChip label="Lab" tone="lab" />}
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                  <span
+                    className="status-chip"
+                    style={{
+                      background: liveBlock ? "var(--bg)" : isToday ? "var(--accent)" : "var(--accent-subtle)",
+                      color: liveBlock ? "var(--accent)" : isToday ? "var(--on-primary)" : "var(--on-accent-subtle)",
+                      fontWeight: 800,
+                    }}
+                  >
+                    {liveBlock
+                      ? "Now"
+                      : !isToday
+                        ? `First class · ${selectedDay}`
+                        : nowMin < focusBlock.startMin
+                          ? "Next"
+                          : "First class"}
+                  </span>
+                  {focusBlock.isLab && <KindChip isLab />}
+                </div>
+
+                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2 }}>
+                      {focusBlock.courseName}
+                    </div>
+                    <div className="nums" style={{ fontSize: 13, opacity: 0.84, marginTop: 5 }}>
+                      {focusBlock.start} – {focusBlock.end} · {focusBlock.endMin - focusBlock.startMin} min
+                    </div>
+                    {focusBlock.faculty && (
+                      <div style={{ fontSize: 12.5, opacity: 0.78, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {focusBlock.faculty}
+                      </div>
+                    )}
+
                     {attMap.get(focusBlock.courseCode) && (
-                      <StatusChip
-                        label={`${attMap.get(focusBlock.courseCode)!.percent.toFixed(1)}%`}
-                        tone={attMap.get(focusBlock.courseCode)!.percent >= 75 ? "success" : "danger"}
-                      />
+                      <div style={{ marginTop: 10, display: "inline-flex" }}>
+                        {(() => {
+                          const att = attMap.get(focusBlock.courseCode)!;
+                          const safe = att.held === 0 || att.percent >= 75;
+                          return (
+                            <span
+                              className="status-chip nums"
+                              style={{
+                                background: "var(--bg)",
+                                color: safe ? "var(--success)" : "var(--danger)",
+                                border: "1px solid var(--border)",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: 8,
+                                  height: 8,
+                                  borderRadius: 999,
+                                  background: safe ? "var(--success)" : "var(--danger)",
+                                }}
+                              />
+                              {Math.round(att.percent)}%
+                            </span>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right Scalloped Cookie9 RoomTile */}
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+                    <ScallopedBadge
+                      shape="cookie9"
+                      size={82}
+                      fill={liveBlock ? "var(--bg)" : isToday ? "var(--bg)" : "var(--surface-high)"}
+                      color={liveBlock ? "var(--accent)" : "var(--fg)"}
+                    >
+                      <span className="nums" style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.02em" }}>
+                        {focusBlock.room || "—"}
+                      </span>
+                    </ScallopedBadge>
+                    {focusBlock.building && (
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          opacity: 0.85,
+                          marginTop: 4,
+                          textAlign: "center",
+                          maxWidth: 88,
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        {focusBlock.building}
+                      </span>
                     )}
                   </div>
                 </div>
-              </SectionCard>
+
+                {isToday && (
+                  <div style={{ marginTop: 14, display: "flex", alignItems: "baseline", gap: 8 }}>
+                    {(() => {
+                      const targetSec = liveBlock
+                        ? liveBlock.endMin * 60 - nowSec
+                        : nowSec < focusBlock.startMin * 60
+                          ? focusBlock.startMin * 60 - nowSec
+                          : null;
+                      if (targetSec === null) {
+                        return (
+                          <span style={{ fontSize: 13, fontWeight: 700, opacity: 0.85 }}>
+                            All scheduled classes finished for today
+                          </span>
+                        );
+                      }
+                      const cd = formatCountdown(targetSec, Boolean(liveBlock));
+                      return (
+                        <>
+                          <span className="nums" style={{ fontSize: 32, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.03em" }}>
+                            {cd.value}
+                          </span>
+                          <span style={{ fontSize: 13.5, fontWeight: 600, opacity: 0.88 }}>
+                            {cd.suffix}
+                          </span>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
             )}
 
-            {/* Day Agenda Blocks */}
+            {/* Vertical Timeline Classes List (ClassItem.kt) */}
             {dayBlocks.length === 0 ? (
-              <SectionCard title="No classes on Saturday" subtitle="Weekend / self-study day in your Campus Connect grid" />
+              <SectionCard
+                title="No classes scheduled"
+                subtitle="Free day / self-study in your Campus Connect timetable"
+              />
             ) : (
-              dayBlocks.map((b) => {
-                const att = attMap.get(b.courseCode);
-                const safe = (att?.percent ?? 100) >= 75;
-                const canSkip =
-                  settings.calculatedInsights && settings.showSkipAdvice && att && att.held > 0
-                    ? att.percent >= 75
-                      ? `Safe · ${Math.max(0, Math.floor(att.attended / 0.75 - att.held))} skip`
-                      : `Attend ${Math.max(1, Math.ceil((0.75 * att.held - att.attended) / 0.25))}`
-                    : null;
+              <div>
+                <div className="list-group-header" style={{ paddingLeft: 2, paddingRight: 2 }}>
+                  <span style={{ color: "var(--fg)", fontSize: 14 }}>Classes</span>
+                  <span className="nums" style={{ fontSize: 12, color: "var(--muted-fg)", fontWeight: 600 }}>
+                    {remainingCount} of {dayBlocks.length} left
+                  </span>
+                </div>
 
-                return (
-                  <SectionCard
-                    key={`${b.courseCode}-${b.startPeriod}`}
-                    onClick={() => setSelectedBlock(b)}
-                    title={b.courseName}
-                    subtitle={`${b.courseCode} (${b.abbr}) · ${b.faculty}`}
-                    right={
-                      att ? (
-                        <StatusChip
-                          label={att.held > 0 ? `${att.percent.toFixed(1)}%` : "New"}
-                          tone={att.held === 0 ? "neutral" : safe ? "success" : "danger"}
-                        />
-                      ) : null
-                    }
-                  >
-                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12.5 }}>
-                      <StatusChip label={`${b.start} – ${b.end}`} tone="neutral" />
-                      <StatusChip label={b.room} tone="neutral" />
-                      {b.isLab && <StatusChip label="Lab" tone="lab" />}
-                      {canSkip && <StatusChip label={canSkip} tone={safe ? "accent" : "warning"} />}
-                    </div>
-                  </SectionCard>
-                );
-              })
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {dayBlocks.map((b, idx) => {
+                    const att = attMap.get(b.courseCode);
+                    const safe = (att?.percent ?? 100) >= 75;
+                    const done = isToday && nowMin >= b.endMin;
+                    const live = isToday && nowMin >= b.startMin && nowMin < b.endMin;
+                    const first = idx === 0;
+                    const last = idx === dayBlocks.length - 1;
+                    const toneColor = b.isLab ? "var(--lab)" : "var(--accent)";
+                    const toneSubtle = b.isLab ? "var(--lab-subtle)" : "var(--accent-subtle)";
+                    const toneOnSubtle = b.isLab ? "var(--on-lab-subtle)" : "var(--on-accent-subtle)";
+
+                    return (
+                      <div
+                        key={`${b.courseCode}-${b.startPeriod}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "stretch",
+                          gap: 8,
+                          paddingBottom: last ? 0 : 8,
+                        }}
+                      >
+                        {/* Left Time Column */}
+                        <div style={{ width: 64, flexShrink: 0, paddingTop: 14, textAlign: "left" }}>
+                          <div className="nums" style={{ fontSize: 12.5, fontWeight: 700, color: done ? "var(--muted-fg)" : "var(--fg)" }}>
+                            {b.start}
+                          </div>
+                          <div className="nums" style={{ fontSize: 11, color: "var(--muted-fg)", marginTop: 1 }}>
+                            {b.end}
+                          </div>
+                        </div>
+
+                        {/* Center Timeline Rail & Node */}
+                        <div
+                          style={{
+                            width: 18,
+                            flexShrink: 0,
+                            position: "relative",
+                            display: "flex",
+                            justifyContent: "center",
+                          }}
+                        >
+                          {!first && (
+                            <div
+                              style={{
+                                position: "absolute",
+                                top: 0,
+                                height: 22,
+                                width: 2,
+                                background: done || live ? "var(--accent)" : "var(--border)",
+                              }}
+                            />
+                          )}
+                          {!last && (
+                            <div
+                              style={{
+                                position: "absolute",
+                                top: 22,
+                                bottom: 0,
+                                width: 2,
+                                background: done ? "var(--accent)" : "var(--border)",
+                              }}
+                            />
+                          )}
+                          <div
+                            style={{
+                              position: "relative",
+                              zIndex: 1,
+                              marginTop: 15,
+                              width: 16,
+                              height: 16,
+                              borderRadius: 999,
+                              background: done
+                                ? "var(--accent)"
+                                : live
+                                  ? "var(--accent)"
+                                  : "var(--bg)",
+                              border: `2px solid ${done || live ? "var(--accent)" : "var(--muted-fg)"}`,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              color: "var(--bg)",
+                            }}
+                          >
+                            {done && <Check size={10} strokeWidth={3} />}
+                          </div>
+                        </div>
+
+                        {/* Right Segmented Class Card */}
+                        <div
+                          className="vm-card"
+                          onClick={() => setSelectedBlock(b)}
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            padding: "12px 14px",
+                            borderRadius: "calc(20px * var(--corner-scale))",
+                            background: live ? "var(--accent-subtle)" : "var(--card)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 10,
+                          }}
+                        >
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontWeight: 700,
+                                fontSize: 14.5,
+                                lineHeight: 1.25,
+                                color: done ? "var(--muted-fg)" : "var(--fg)",
+                              }}
+                            >
+                              {b.courseName}
+                            </div>
+                            <div style={{ fontSize: 12, color: "var(--muted-fg)", marginTop: 2 }}>
+                              {b.courseCode} · {b.faculty}
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                              <KindChip isLab={b.isLab} />
+                              {att && (
+                                <StatusChip
+                                  label={att.held > 0 ? `${Math.round(att.percent)}%` : "New"}
+                                  tone={att.held === 0 ? "neutral" : safe ? "success" : "danger"}
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Right RoomBadge */}
+                          <div
+                            style={{
+                              width: 58,
+                              height: 58,
+                              flexShrink: 0,
+                              borderRadius: "calc(16px * var(--corner-scale))",
+                              background: live
+                                ? toneColor
+                                : done
+                                  ? "var(--surface-high)"
+                                  : toneSubtle,
+                              color: live
+                                ? "var(--bg)"
+                                : done
+                                  ? "var(--muted-fg)"
+                                  : toneOnSubtle,
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              padding: "0 4px",
+                              textAlign: "center",
+                            }}
+                          >
+                            <span className="nums" style={{ fontSize: 12.5, fontWeight: 800 }}>
+                              {b.room || "—"}
+                            </span>
+                            {b.building && (
+                              <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85 }}>
+                                {shortBuilding(b.building)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </>
         ) : (
-          /* 2D Weekly Grid (matching studenttimetableoption.aspx periods 1-7) */
           <SectionCard
             title="Weekly Grid (AUS Campus Connect)"
-            subtitle="7 periods · 09:30 AM to 04:30 PM · Ramanujan Bhavan"
+            subtitle="7 periods · 09:30 AM to 04:30 PM"
           >
             <div className="weekly-grid-wrap">
               <table className="weekly-grid">
@@ -211,12 +684,12 @@ export function TimetableScreen() {
                               background: slot
                                 ? slot.isLab
                                   ? "var(--lab-subtle)"
-                                  : "var(--primary-container)"
+                                  : "var(--accent-subtle)"
                                 : "var(--surface)",
                               color: slot
                                 ? slot.isLab
                                   ? "var(--on-lab-subtle)"
-                                  : "var(--on-primary-container)"
+                                  : "var(--on-accent-subtle)"
                                 : "var(--muted-fg)",
                               fontWeight: slot ? 700 : 400,
                               cursor: slot ? "pointer" : "default",
@@ -248,7 +721,7 @@ export function TimetableScreen() {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <StatusChip label={selectedBlock.courseCode} tone="accent" />
               <StatusChip label={`Period ${selectedBlock.startPeriod}–${selectedBlock.endPeriod}`} />
-              {selectedBlock.isLab && <StatusChip label="Lab" tone="lab" />}
+              <KindChip isLab={selectedBlock.isLab} />
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Clock size={16} />
@@ -256,7 +729,9 @@ export function TimetableScreen() {
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <MapPin size={16} />
-              <span>{selectedBlock.building}, {selectedBlock.room}</span>
+              <span>
+                {[selectedBlock.building, selectedBlock.room].filter(Boolean).join(", ") || "Campus Classroom"}
+              </span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <User size={16} />

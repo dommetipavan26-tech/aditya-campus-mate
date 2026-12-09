@@ -12,6 +12,7 @@ import {
   CircleUser,
   ClipboardCheck,
   FileText,
+  FlaskConical,
   GraduationCap,
   LayoutGrid,
   LogOut,
@@ -26,6 +27,139 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "../state/appStore";
+
+function buildScallopedPolygonPoints(lobes: number, amp: number, steps = 96): string {
+  const cx = 50;
+  const cy = 50;
+  const baseR = 48 - amp;
+  const pts: string[] = [];
+  for (let i = 0; i < steps; i++) {
+    const theta = (i / steps) * Math.PI * 2 - Math.PI / 2;
+    // Smooth cosine wave gives clean rounded scalloped lobes matching M3 Cookie / Sunny / Burst
+    const r = baseR + amp * Math.pow(0.5 + 0.5 * Math.cos(lobes * theta), 0.72);
+    const x = cx + r * Math.cos(theta);
+    const y = cy + r * Math.sin(theta);
+    pts.push(`${x.toFixed(2)},${y.toFixed(2)}`);
+  }
+  return pts.join(" ");
+}
+
+const SCALLOP_POINTS: Record<"cookie9" | "sunny" | "burst", string> = {
+  cookie9: buildScallopedPolygonPoints(9, 4.8, 108),
+  sunny: buildScallopedPolygonPoints(8, 6.2, 96),
+  burst: buildScallopedPolygonPoints(12, 6.8, 120),
+};
+
+export function ScallopedBadge({
+  shape = "cookie9",
+  size = 64,
+  fill = "var(--success-subtle)",
+  color = "var(--on-success-subtle)",
+  children,
+  onClick,
+  style,
+}: {
+  shape?: "cookie9" | "sunny" | "burst" | "circle";
+  size?: number;
+  fill?: string;
+  color?: string;
+  children: React.ReactNode;
+  onClick?: () => void;
+  style?: React.CSSProperties;
+}) {
+  const { settings } = useApp();
+  const surface = settings.designConfig.surfaceId;
+  const flatSquare = surface === "retropixel" || surface === "hairline_flat" || settings.designConfig.cornerScale <= 0.1;
+
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        position: "relative",
+        width: size,
+        height: size,
+        flexShrink: 0,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color,
+        cursor: onClick ? "pointer" : undefined,
+        ...style,
+      }}
+    >
+      {flatSquare || shape === "circle" ? (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: fill,
+            borderRadius:
+              surface === "retropixel" ? 4 : shape === "circle" ? 999 : "calc(16px * var(--corner-scale))",
+          }}
+        />
+      ) : (
+        <svg
+          viewBox="0 0 100 100"
+          aria-hidden="true"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+        >
+          <polygon points={SCALLOP_POINTS[shape]} fill={fill} />
+        </svg>
+      )}
+      <div
+        style={{
+          position: "relative",
+          zIndex: 1,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          textAlign: "center",
+          lineHeight: 1.05,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function HeroWatermark({ color = "var(--accent)" }: { color?: string }) {
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        right: -54,
+        top: -64,
+        width: 210,
+        height: 210,
+        opacity: 0.085,
+        pointerEvents: "none",
+      }}
+    >
+      <polygon points={SCALLOP_POINTS.cookie9} fill={color} />
+    </svg>
+  );
+}
+
+export function KindChip({ isLab }: { isLab: boolean }) {
+  return (
+    <span
+      className="status-chip"
+      style={{
+        background: isLab ? "var(--lab-subtle)" : "var(--accent-subtle)",
+        color: isLab ? "var(--on-lab-subtle)" : "var(--on-accent-subtle)",
+        padding: "2px 8px",
+        fontSize: 11,
+      }}
+    >
+      {isLab ? <FlaskConical size={11} /> : <BookOpen size={11} />}
+      <span>{isLab ? "Lab" : "Theory"}</span>
+    </span>
+  );
+}
 
 export const FEATURE_ICONS: Record<string, LucideIcon> = {
   timetable: Calendar,
@@ -169,6 +303,15 @@ export function TopBar({
           </span>
         )}
         <button
+          className="icon-btn"
+          onClick={() => pushScreen("theme_studio")}
+          title="Theme Studio & Appearance"
+          aria-label="Theme Studio"
+          style={{ borderRadius: 999 }}
+        >
+          <Sparkles size={17} />
+        </button>
+        <button
           className="avatar-btn"
           onClick={() => pushScreen("settings")}
           title="Settings & Appearance"
@@ -287,6 +430,7 @@ export function SectionCard({
   children,
   onClick,
   style,
+  className,
 }: {
   title?: string;
   subtitle?: string;
@@ -294,10 +438,11 @@ export function SectionCard({
   children?: React.ReactNode;
   onClick?: () => void;
   style?: React.CSSProperties;
+  className?: string;
 }) {
   return (
     <div
-      className="vm-card"
+      className={className ? `vm-card ${className}` : "vm-card"}
       onClick={onClick}
       style={{
         cursor: onClick ? "pointer" : undefined,
@@ -476,7 +621,7 @@ export function ConnectedChoice<T extends string>({
   value,
   onChange,
 }: {
-  options: { id: T; label: string; badge?: number | string }[];
+  options: { id: T; label: string; icon?: LucideIcon; badge?: number | string }[];
   value: T;
   onChange: (next: T) => void;
 }) {
@@ -484,20 +629,25 @@ export function ConnectedChoice<T extends string>({
     <div className="connected-choice">
       {options.map((o) => {
         const selected = o.id === value;
+        const Icon = o.icon;
         return (
           <button
             key={o.id}
             className={`connected-choice-btn ${selected ? "selected" : ""}`}
             onClick={() => onChange(o.id)}
           >
+            {Icon && <Icon size={15} />}
             <span>{o.label}</span>
             {o.badge !== undefined && (
               <span
+                className="nums"
                 style={{
                   fontSize: 11,
-                  padding: "1px 6px",
+                  fontWeight: 700,
+                  padding: "1px 7px",
                   borderRadius: 999,
-                  background: selected ? "rgba(255,255,255,0.22)" : "var(--surface-high)",
+                  background: selected ? "rgba(0,0,0,0.16)" : "var(--surface-high)",
+                  color: selected ? "inherit" : "var(--muted-fg)",
                 }}
               >
                 {o.badge}
@@ -536,22 +686,98 @@ export function StatusChip({
 export function AttendanceLine({
   percent,
   color,
-  height = 10,
+  height = 8,
+  threshold = 75,
+  showThreshold = true,
+  haloColor = "var(--card)",
 }: {
   percent: number;
   color: string;
   height?: number;
+  threshold?: number;
+  showThreshold?: boolean;
+  haloColor?: string;
 }) {
+  const clamped = Math.min(100, Math.max(0, percent));
   return (
-    <div className="progress-track" style={{ height }}>
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: showThreshold ? height + 8 : height,
+        display: "flex",
+        alignItems: "center",
+      }}
+    >
       <div
-        className="progress-fill"
         style={{
-          width: `${Math.min(100, Math.max(0, percent))}%`,
-          background: color,
+          width: "100%",
+          height,
+          display: "flex",
+          alignItems: "center",
+          gap: clamped > 0 && clamped < 100 ? 3 : 0,
         }}
-      />
-      <div className="threshold-marker" style={{ left: "75%" }} title="75% threshold" />
+      >
+        {clamped > 0 && (
+          <div
+            style={{
+              width: `${clamped}%`,
+              height: "100%",
+              borderRadius: 999,
+              background: color,
+              transition: "width var(--motion-duration) ease",
+              flexShrink: 0,
+            }}
+          />
+        )}
+        {clamped < 100 && (
+          <div
+            style={{
+              flex: 1,
+              height: "100%",
+              borderRadius: 999,
+              background: "var(--surface-high)",
+            }}
+          />
+        )}
+      </div>
+      {showThreshold && (
+        <div
+          title={`${threshold}% threshold`}
+          style={{
+            position: "absolute",
+            left: `${threshold}%`,
+            top: 0,
+            bottom: 0,
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
+          }}
+        >
+          <span
+            style={{
+              width: 7,
+              height: "100%",
+              borderRadius: 999,
+              background: haloColor,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <span
+              style={{
+                width: 3,
+                height: "84%",
+                borderRadius: 999,
+                background: "var(--fg)",
+              }}
+            />
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -614,7 +840,7 @@ export function SemesterPickerBar({
   const { settings, snapshot } = useApp();
   if (!settings.semesterPicker) return null;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+    <div className="no-scrollbar" style={{ display: "flex", alignItems: "center", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
       {snapshot.semesters.map((s) => {
         const active = s.id === value;
         return (

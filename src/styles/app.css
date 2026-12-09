@@ -352,12 +352,32 @@ textarea {
 
 /* Theme-Aware Surface Card */
 .vm-card {
-  border-radius: calc(22px * var(--corner-scale));
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(24px * var(--corner-scale));
   background: var(--card);
   border: calc(1px * var(--border-scale)) solid var(--border);
   padding: calc(16px * var(--density-scale));
-  box-shadow: 0 calc(4px * var(--shadow-scale)) calc(14px * var(--shadow-scale)) rgba(0, 0, 0, 0.05);
+  box-shadow: 0 calc(2px * var(--shadow-scale)) calc(10px * var(--shadow-scale)) rgba(0, 0, 0, 0.04);
   transition: all var(--motion-duration) ease;
+}
+
+.vm-card.attached-top {
+  border-bottom-left-radius: calc(8px * var(--corner-scale));
+  border-bottom-right-radius: calc(8px * var(--corner-scale));
+}
+
+.vm-card.attached-mid {
+  border-radius: calc(8px * var(--corner-scale));
+}
+
+.vm-card.attached-bottom {
+  border-top-left-radius: calc(8px * var(--corner-scale));
+  border-top-right-radius: calc(8px * var(--corner-scale));
+}
+
+[data-dark="true"] .vm-card {
+  box-shadow: none;
 }
 
 [data-surface="liquidglass"] .vm-card {
@@ -511,14 +531,16 @@ textarea {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px;
-  border-radius: calc(28px * var(--corner-scale));
-  background: color-mix(in srgb, var(--card) 92%, var(--surface));
-  border: calc(1.5px * var(--border-scale)) solid var(--border);
-  box-shadow: 0 calc(10px * var(--shadow-scale)) calc(28px * var(--shadow-scale)) rgba(0, 0, 0, 0.16);
+  gap: 3px;
+  padding: 5px;
+  height: 62px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-high) 96%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+  box-shadow: 0 calc(10px * var(--shadow-scale)) calc(28px * var(--shadow-scale)) rgba(0, 0, 0, 0.24);
   width: 100%;
-  max-width: 412px;
+  max-width: 404px;
+  backdrop-filter: blur(14px);
 }
 
 [data-navbar="liquidglass"] .floating-nav {
@@ -543,25 +565,34 @@ textarea {
 .floating-nav-item {
   flex: 1;
   min-width: 0;
+  height: 100%;
   border: none;
   background: transparent;
   color: var(--muted-fg);
-  padding: 7px 4px;
-  border-radius: calc(22px * var(--corner-scale));
+  padding: 4px;
+  border-radius: 999px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 500;
   cursor: pointer;
   transition: all var(--motion-duration) ease;
 }
 
 .floating-nav-item.active {
-  background: var(--primary-container);
+  background: color-mix(in srgb, var(--fg) 13%, transparent);
+  color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+  font-weight: 600;
+}
+
+[data-dark="false"] .floating-nav-item.active {
+  background: color-mix(in srgb, var(--primary-container) 78%, transparent);
   color: var(--on-primary-container);
-  font-weight: 700;
+  border-color: color-mix(in srgb, var(--primary) 16%, transparent);
 }
 
 .floating-nav-item span {
@@ -689,10 +720,20 @@ textarea {
   padding: 12px;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .modal-sheet {
   width: 100%;
   max-height: 86%;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   border-radius: calc(26px * var(--corner-scale));
   background: var(--bg);
   border: calc(1.5px * var(--border-scale)) solid var(--border);

@@ -106,7 +106,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  themeMode: "system",
+  themeMode: "dark",
   pureBlack: false,
   colorChoice: "Graphite",
   displaySize: 100,
@@ -155,7 +155,7 @@ export interface ToastItem {
   onAction?: () => void;
 }
 
-const STORAGE_KEY = "aditya_mate_settings_v1";
+const STORAGE_KEY = "aditya_mate_settings_v2";
 const LIVE_PAYLOAD_KEY = "aditya_mate_live_payload_v1";
 
 function loadStoredLivePayload(): LiveSyncPayload | null {
