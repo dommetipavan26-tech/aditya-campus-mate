@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   ATMOSPHERE_NONE,
   DEFAULT_DESIGN_CONFIG,
@@ -157,6 +157,66 @@ export interface ToastItem {
 
 const STORAGE_KEY = "aditya_mate_settings_v2";
 const LIVE_PAYLOAD_KEY = "aditya_mate_live_payload_v1";
+const LIVE_SESSION_PAYLOAD_KEY = "aditya_mate_live_session_payload_v1";
+const LIVE_META_KEY = "aditya_mate_live_meta_v1";
+const LIVE_SESSION_MODE_KEY = "aditya_mate_live_session_only_v1";
+const LIVE_CLEARED_AT_KEY = "aditya_mate_live_cleared_at_v1";
+
+export type LivePayloadSource = "file" | "paste" | "hash" | "extension";
+
+export interface LivePayloadMeta {
+  source: LivePayloadSource;
+  appliedAt: number;
+  sessionOnly: boolean;
+  rollNo: string;
+}
+
+function readStoredLiveMeta(): LivePayloadMeta | null {
+  for (const storage of [sessionStorage, localStorage]) {
+    try {
+      const raw = storage.getItem(LIVE_META_KEY);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as Partial<LivePayloadMeta> | null;
+      if (
+        parsed &&
+        (parsed.source === "file" ||
+          parsed.source === "paste" ||
+          parsed.source === "hash" ||
+          parsed.source === "extension") &&
+        typeof parsed.appliedAt === "number"
+      ) {
+        return {
+          source: parsed.source,
+          appliedAt: parsed.appliedAt,
+          sessionOnly: Boolean(parsed.sessionOnly),
+          rollNo: typeof parsed.rollNo === "string" ? parsed.rollNo : "",
+        };
+      }
+    } catch {
+      // ignore storage parse errors
+    }
+  }
+  return null;
+}
+
+function readSessionLivePayload(): LiveSyncPayload | null {
+  try {
+    const raw = sessionStorage.getItem(LIVE_SESSION_PAYLOAD_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidLivePayload(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readInitialSessionOnly(): boolean {
+  try {
+    return sessionStorage.getItem(LIVE_SESSION_MODE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 function loadStoredLivePayload(): LiveSyncPayload | null {
   try {
@@ -226,7 +286,15 @@ interface AppContextValue {
   confirmInsightsPrompt: () => void;
   cancelInsightsPrompt: () => void;
   livePayload: LiveSyncPayload | null;
-  applyLiveSyncPayload: (payload: LiveSyncPayload) => void;
+  liveSource: LivePayloadSource | null;
+  liveSessionOnly: boolean;
+  setLiveSessionOnly: (next: boolean) => void;
+  applyLiveSyncPayload: (
+    payload: LiveSyncPayload,
+    source?: LivePayloadSource,
+    options?: { sessionOnly?: boolean; explicit?: boolean }
+  ) => void;
+  importLiveSyncFile: (file: File, options?: { sessionOnly?: boolean }) => Promise<boolean>;
   clearLiveSyncPayload: () => void;
 }
 
@@ -234,7 +302,9 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [settings, setSettings] = useState<AppSettings>(loadStoredSettings);
-  const [livePayload, setLivePayload] = useState<LiveSyncPayload | null>(loadStoredLivePayload);
+  const [livePayload, setLivePayload] = useState<LiveSyncPayload | null>(
+    () => readSessionLivePayload() ?? loadStoredLivePayload()
+  );
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)").matches : false
   );
@@ -263,6 +333,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // ignore storage quota errors
     }
   }, [settings]);
+
+  const [liveSessionOnly, setLiveSessionOnlyState] = useState<boolean>(readInitialSessionOnly);
+  const [liveSource, setLiveSource] = useState<LivePayloadSource | null>(() => readStoredLiveMeta()?.source ?? null);
+  const livePayloadRef = useRef<LiveSyncPayload | null>(livePayload);
+  livePayloadRef.current = livePayload;
+  const settingsRef = useRef<AppSettings>(settings);
+  settingsRef.current = settings;
+  const liveSessionOnlyRef = useRef<boolean>(liveSessionOnly);
+  liveSessionOnlyRef.current = liveSessionOnly;
 
   const baseSnapshot = useMemo(() => {
     if (settings.snapshotId === "live" && livePayload) {
@@ -397,45 +476,151 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const applyLiveSyncPayload = useCallback(
-    (payload: LiveSyncPayload) => {
+    (
+      payload: LiveSyncPayload,
+      source: LivePayloadSource = "file",
+      options?: { sessionOnly?: boolean; explicit?: boolean }
+    ) => {
+      const useSession = options?.sessionOnly ?? liveSessionOnlyRef.current;
+      const meta: LivePayloadMeta = {
+        source,
+        appliedAt: Date.now(),
+        sessionOnly: useSession,
+        rollNo: payload.profile.rollNo || "",
+      };
       try {
-        localStorage.setItem(LIVE_PAYLOAD_KEY, JSON.stringify(payload));
+        if (useSession) {
+          sessionStorage.setItem(LIVE_SESSION_PAYLOAD_KEY, JSON.stringify(payload));
+          sessionStorage.setItem(LIVE_META_KEY, JSON.stringify(meta));
+          localStorage.removeItem(LIVE_PAYLOAD_KEY);
+          localStorage.removeItem(LIVE_META_KEY);
+        } else {
+          localStorage.setItem(LIVE_PAYLOAD_KEY, JSON.stringify(payload));
+          localStorage.setItem(LIVE_META_KEY, JSON.stringify(meta));
+          sessionStorage.removeItem(LIVE_SESSION_PAYLOAD_KEY);
+          sessionStorage.removeItem(LIVE_META_KEY);
+        }
       } catch {
         // ignore storage quota errors
       }
       setLivePayload(payload);
+      setLiveSource(source);
       setOverrideAttendance(null);
       setCustomChanges(null);
       setExamSimulated401(false);
-      updateSettings({ snapshotId: "live" });
-      addFlowLog({
-        endpoint: `LIVE_SYNC ${payload.portalUrl || "info.aec.edu.in/aus"}`,
-        source: "ChromeExtension",
-        statusCode: 200,
-        durationMs: 0,
-        summary: `Applied live data for ${payload.profile.rollNo || "student"} (${payload.attendance.length} courses)`,
-      });
+      const marksKeys = Object.keys(payload.marksBySemester || {});
+      updateSettings((prev) => ({
+        ...prev,
+        snapshotId: "live",
+        selectedSemester:
+          marksKeys.length > 0 && !(prev.selectedSemester in payload.marksBySemester)
+            ? marksKeys[0]
+            : prev.selectedSemester,
+      }));
+      setExtraFlows([
+        {
+          id: `f-${Date.now().toString().slice(-4)}`,
+          at: new Date().toTimeString().slice(0, 8),
+          endpoint: `LIVE_SYNC ${payload.portalUrl || "info.aec.edu.in/aus"}`,
+          source: source === "extension" ? "ChromeExtension" : "TestingSandbox",
+          statusCode: 200,
+          durationMs: 0,
+          summary: `Applied ${source} live data for ${payload.profile.rollNo || "student"} (${payload.attendance.length} courses)`,
+        },
+      ]);
       showToast(
         "Live Campus Connect data loaded",
         `${payload.profile.rollNo || "AUS"} · ${payload.attendance.length} attendance rows synced`,
         { tone: "success" }
       );
     },
-    [addFlowLog, showToast, updateSettings]
+    [showToast, updateSettings]
+  );
+
+  const setLiveSessionOnly = useCallback(
+    (next: boolean) => {
+      setLiveSessionOnlyState(next);
+      try {
+        sessionStorage.setItem(LIVE_SESSION_MODE_KEY, String(next));
+        const cur = livePayloadRef.current;
+        const curMeta = readStoredLiveMeta();
+        if (cur) {
+          const updatedMeta: LivePayloadMeta = {
+            source: curMeta?.source ?? "file",
+            appliedAt: curMeta?.appliedAt ?? Date.now(),
+            sessionOnly: next,
+            rollNo: cur.profile.rollNo || "",
+          };
+          if (next) {
+            sessionStorage.setItem(LIVE_SESSION_PAYLOAD_KEY, JSON.stringify(cur));
+            sessionStorage.setItem(LIVE_META_KEY, JSON.stringify(updatedMeta));
+            localStorage.removeItem(LIVE_PAYLOAD_KEY);
+            localStorage.removeItem(LIVE_META_KEY);
+          } else {
+            localStorage.setItem(LIVE_PAYLOAD_KEY, JSON.stringify(cur));
+            localStorage.setItem(LIVE_META_KEY, JSON.stringify(updatedMeta));
+            sessionStorage.removeItem(LIVE_SESSION_PAYLOAD_KEY);
+            sessionStorage.removeItem(LIVE_META_KEY);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+      showToast(
+        next ? "Shared-device mode ON" : "Saved on this browser",
+        next
+          ? "Live .json stays in this tab only and clears when closed"
+          : "Live .json persists offline across reloads on this browser"
+      );
+    },
+    [showToast]
+  );
+
+  const importLiveSyncFile = useCallback(
+    async (file: File, options?: { sessionOnly?: boolean }): Promise<boolean> => {
+      try {
+        const text = await file.text();
+        const parsedJson: unknown = JSON.parse(text.trim());
+        if (isValidLivePayload(parsedJson)) {
+          applyLiveSyncPayload(parsedJson, "file", options);
+          return true;
+        }
+        showToast("Invalid sync file", "Expected schema: 1 JSON exported from Aditya Mate Extension", {
+          tone: "danger",
+        });
+        return false;
+      } catch {
+        showToast("Could not read file", "Ensure it is a valid .adityamate.json snapshot", {
+          tone: "danger",
+        });
+        return false;
+      }
+    },
+    [applyLiveSyncPayload, showToast]
   );
 
   const clearLiveSyncPayload = useCallback(() => {
     try {
       localStorage.removeItem(LIVE_PAYLOAD_KEY);
+      localStorage.removeItem(LIVE_META_KEY);
+      sessionStorage.removeItem(LIVE_SESSION_PAYLOAD_KEY);
+      sessionStorage.removeItem(LIVE_META_KEY);
+      localStorage.setItem(LIVE_CLEARED_AT_KEY, String(Date.now()));
     } catch {
       // ignore storage errors
     }
+    window.postMessage({ type: "ADITYA_MATE_CLEAR_EXTENSION_SYNC" }, window.location.origin || "*");
     setLivePayload(null);
+    setLiveSource(null);
+    setOverrideAttendance(null);
+    setCustomChanges(null);
+    setExtraFlows([]);
+    setExamSimulated401(false);
     updateSettings((prev) => ({
       ...prev,
       snapshotId: prev.snapshotId === "live" ? "midsem" : prev.snapshotId,
     }));
-    showToast("Live sync data cleared", "Switched back to snapshot preview");
+    showToast("Live sync data cleared", "Cleared stored .json and extension cache");
   }, [showToast, updateSettings]);
 
   useEffect(() => {
@@ -448,26 +633,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const decoded = new TextDecoder().decode(bytes);
         const parsed: unknown = JSON.parse(decoded);
         if (isValidLivePayload(parsed)) {
-          applyLiveSyncPayload(parsed);
+          applyLiveSyncPayload(parsed, "hash");
         }
       } catch {
         // ignore malformed hash sync payload
       } finally {
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
       }
+    } else if (!livePayloadRef.current && settingsRef.current.snapshotId === "live") {
+      updateSettings((prev) => (prev.snapshotId === "live" ? { ...prev, snapshotId: "midsem" } : prev));
     }
 
     const onWindowMessage = (event: MessageEvent) => {
       if (event.source !== window && event.origin !== window.location.origin) return;
-      const msg = event.data as { type?: string; payload?: unknown } | null;
+      const msg = event.data as { type?: string; source?: unknown; explicit?: unknown; payload?: unknown } | null;
       if (msg?.type === "ADITYA_MATE_LIVE_SYNC" && isValidLivePayload(msg.payload)) {
-        applyLiveSyncPayload(msg.payload);
+        const payloadSyncedMs = Date.parse(msg.payload.syncedAt || "");
+        const meta = readStoredLiveMeta();
+        let clearedAtRaw = 0;
+        try {
+          clearedAtRaw = Number(localStorage.getItem(LIVE_CLEARED_AT_KEY) || "0");
+        } catch {
+          clearedAtRaw = 0;
+        }
+
+        if (meta && (meta.source === "file" || meta.source === "paste" || meta.source === "hash")) {
+          const isNewerAfterImport = Number.isFinite(payloadSyncedMs) && payloadSyncedMs > meta.appliedAt;
+          if (!isNewerAfterImport) {
+            return;
+          }
+        }
+
+        if (Number.isFinite(clearedAtRaw) && clearedAtRaw > 0 && Number.isFinite(payloadSyncedMs)) {
+          if (payloadSyncedMs <= clearedAtRaw) {
+            return;
+          }
+        }
+
+        const cur = livePayloadRef.current;
+        if (
+          cur &&
+          cur.syncedAt === msg.payload.syncedAt &&
+          cur.profile.rollNo === msg.payload.profile.rollNo &&
+          settingsRef.current.snapshotId === "live"
+        ) {
+          return;
+        }
+
+        applyLiveSyncPayload(msg.payload, "extension", { explicit: msg.explicit === true });
       }
     };
     window.addEventListener("message", onWindowMessage);
     window.postMessage({ type: "ADITYA_MATE_READY" }, "*");
     return () => window.removeEventListener("message", onWindowMessage);
-  }, [applyLiveSyncPayload]);
+  }, [applyLiveSyncPayload, updateSettings]);
 
   const resetAllSettings = () => {
     setSettings(DEFAULT_SETTINGS);
@@ -626,7 +845,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         confirmInsightsPrompt,
         cancelInsightsPrompt,
         livePayload,
+        liveSource,
+        liveSessionOnly,
+        setLiveSessionOnly,
         applyLiveSyncPayload,
+        importLiveSyncFile,
         clearLiveSyncPayload,
       }}
     >

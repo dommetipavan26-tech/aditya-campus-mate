@@ -35,22 +35,55 @@ export interface LiveSyncPayload {
   syncLog: { endpoint: string; statusCode: number; durationMs: number; summary: string }[];
 }
 
+const EMPTY_LIVE_PROFILE: StudentProfileData = {
+  name: "Student",
+  rollNo: "AUS",
+  admissionNo: "",
+  course: "",
+  branch: "",
+  semester: "",
+  regulation: "",
+  batch: "",
+  dob: "",
+  gender: "",
+  seatType: "",
+  entranceType: "",
+  transportHalt: "",
+  apaarId: "",
+  collegeEmail: "",
+  joiningDate: "",
+  cgpa: 0,
+  creditsEarned: 0,
+  totalCreditsRegistered: 0,
+};
+
 export function buildSnapshotFromLivePayload(
   payload: LiveSyncPayload,
-  fallback: AdityaPortalSnapshot
+  _fallback?: AdityaPortalSnapshot
 ): AdityaPortalSnapshot {
   const mergedProfile: StudentProfileData = {
-    ...fallback.profile,
+    ...EMPTY_LIVE_PROFILE,
     ...payload.profile,
   };
 
-  const semesters =
-    payload.gradeSemesters.length > 0
-      ? [
-          { id: "sem_cur", label: mergedProfile.semester || "Current Semester" },
-          ...payload.gradeSemesters.map((g) => ({ id: g.semesterId, label: g.semesterName })),
-        ]
-      : fallback.semesters;
+  const gradeSemList = Array.isArray(payload.gradeSemesters) ? payload.gradeSemesters : [];
+  const marksMap = payload.marksBySemester && typeof payload.marksBySemester === "object"
+    ? payload.marksBySemester
+    : {};
+  const marksKeys = Object.keys(marksMap);
+
+  const semesters: Array<{ id: string; label: string }> = [
+    {
+      id: marksKeys.find((k) => k === "sem4" || k === "sem_cur") ?? "sem_cur",
+      label: mergedProfile.semester || "Current Semester",
+    },
+    ...gradeSemList.map((g) => ({ id: g.semesterId, label: g.semesterName })),
+  ];
+  for (const key of marksKeys) {
+    if (!semesters.some((s) => s.id === key)) {
+      semesters.push({ id: key, label: key.toUpperCase() });
+    }
+  }
 
   return {
     id: "midsem",
@@ -60,23 +93,18 @@ export function buildSnapshotFromLivePayload(
     semesters,
     profile: mergedProfile,
     periodTimings: ADITYA_PERIOD_TIMINGS,
-    timetable: payload.timetable.length > 0 ? payload.timetable : fallback.timetable,
-    attendance: payload.attendance.length > 0 ? payload.attendance : fallback.attendance,
-    marksBySemester:
-      Object.keys(payload.marksBySemester).length > 0
-        ? payload.marksBySemester
-        : fallback.marksBySemester,
-    gradeSemesters:
-      payload.gradeSemesters.length > 0 ? payload.gradeSemesters : fallback.gradeSemesters,
-    examScheduleBlocked401: payload.examScheduleBlocked401,
-    exams: payload.exams,
-    hallTickets: payload.hallTickets.length > 0 ? payload.hallTickets : fallback.hallTickets,
-    courses: payload.courses.length > 0 ? payload.courses : fallback.courses,
-    calendarRange: payload.calendarRange?.start ? payload.calendarRange : fallback.calendarRange,
-    calendarEvents:
-      payload.calendarEvents.length > 0 ? payload.calendarEvents : fallback.calendarEvents,
-    backlogs: payload.backlogs,
-    outings: payload.outings,
+    timetable: Array.isArray(payload.timetable) ? payload.timetable : [],
+    attendance: Array.isArray(payload.attendance) ? payload.attendance : [],
+    marksBySemester: marksMap,
+    gradeSemesters: gradeSemList,
+    examScheduleBlocked401: Boolean(payload.examScheduleBlocked401),
+    exams: Array.isArray(payload.exams) ? payload.exams : [],
+    hallTickets: Array.isArray(payload.hallTickets) ? payload.hallTickets : [],
+    courses: Array.isArray(payload.courses) ? payload.courses : [],
+    calendarRange: payload.calendarRange?.start ? payload.calendarRange : { start: "", end: "" },
+    calendarEvents: Array.isArray(payload.calendarEvents) ? payload.calendarEvents : [],
+    backlogs: Array.isArray(payload.backlogs) ? payload.backlogs : [],
+    outings: Array.isArray(payload.outings) ? payload.outings : [],
     changes: [
       {
         id: `live-${payload.syncedAt}`,

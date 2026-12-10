@@ -1126,7 +1126,11 @@ export function SandboxScreen() {
     showToast,
     pushScreen,
     livePayload,
+    liveSource,
+    liveSessionOnly,
+    setLiveSessionOnly,
     applyLiveSyncPayload,
+    importLiveSyncFile,
     clearLiveSyncPayload,
   } = useApp();
   const [rawInput, setRawInput] = useState("");
@@ -1143,7 +1147,7 @@ export function SandboxScreen() {
       try {
         const parsedJson: unknown = JSON.parse(trimmed);
         if (isValidLivePayload(parsedJson)) {
-          applyLiveSyncPayload(parsedJson);
+          applyLiveSyncPayload(parsedJson, "paste", { sessionOnly: liveSessionOnly });
           pushScreen("timetable");
           return;
         }
@@ -1195,22 +1199,8 @@ export function SandboxScreen() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    try {
-      const text = await file.text();
-      setRawInput(text);
-      const parsedJson: unknown = JSON.parse(text.trim());
-      if (isValidLivePayload(parsedJson)) {
-        applyLiveSyncPayload(parsedJson);
-        pushScreen("timetable");
-      } else {
-        showToast("Invalid sync file", "Expected schema: 1 JSON exported from Aditya Mate Extension", {
-          tone: "danger",
-        });
-      }
-    } catch {
-      showToast("Could not read file", "Ensure it is a valid .adityamate.json snapshot", {
-        tone: "danger",
-      });
+    if (await importLiveSyncFile(file, { sessionOnly: liveSessionOnly })) {
+      pushScreen("timetable");
     }
   };
 
@@ -1233,13 +1223,13 @@ export function SandboxScreen() {
         <SectionCard
           title={
             livePayload
-              ? `Live Extension Data (${livePayload.profile.rollNo || "AUS"})`
+              ? `Live Student Data (${livePayload.profile.name || "Student"} · ${livePayload.profile.rollNo || "AUS"})`
               : "Chrome Extension & Mobile Sync"
           }
           subtitle={
             livePayload
-              ? `Last synced ${new Date(livePayload.syncedAt).toLocaleString()} · ${livePayload.attendance.length} attendance courses, ${livePayload.timetable.length} slots`
-              : "Use the Chrome/Edge extension on desktop (or Kiwi/Edge Canary Android), or import a synced .json file right here on mobile."
+              ? `Source: ${liveSource === "extension" ? "Chrome Extension" : "Imported .json"} (${liveSessionOnly ? "This tab only" : "Saved in this browser"}) · Synced ${new Date(livePayload.syncedAt).toLocaleString()} · ${livePayload.attendance.length} courses, ${livePayload.timetable.length} slots`
+              : "Use the Chrome/Edge extension on desktop (or Kiwi/Edge Canary Android), or import your own .json file right here on mobile."
           }
           right={
             <StatusChip
@@ -1248,9 +1238,34 @@ export function SandboxScreen() {
             />
           }
         >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              padding: "10px 12px",
+              marginBottom: 12,
+              borderRadius: 14,
+              background: "var(--surface-high)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>Shared device (this tab only)</div>
+              <div style={{ fontSize: 11.5, color: "var(--muted-fg)", marginTop: 2 }}>
+                Keep ON if testing multiple students on one browser — clears automatically when you close this tab.
+              </div>
+            </div>
+            <Switch
+              checked={liveSessionOnly}
+              onChange={setLiveSessionOnly}
+              label="Shared device (this tab only)"
+            />
+          </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <label className="vm-btn tonal" style={{ cursor: "pointer" }}>
-              <Upload size={14} /> Import .json File
+              <Upload size={14} /> {livePayload ? "Switch / Import .json" : "Import .json File"}
               <input
                 type="file"
                 accept=".json,application/json"
@@ -1305,13 +1320,14 @@ export function SandboxScreen() {
         </SectionCard>
 
         <SectionCard
-          title="Multi-Day Mobile Testing Tip"
-          subtitle="Syncs persist offline in this phone's browser storage across reloads."
+          title="On-Device Privacy & Multi-User Isolation"
+          subtitle="Imported .json files live strictly inside your own browser — never sent to any server or other people's devices."
         >
           <div style={{ fontSize: 12.5, color: "var(--muted-fg)", lineHeight: 1.55 }}>
             <div><strong>1. Install as Phone App:</strong> In mobile Chrome/Safari, tap Share / Menu → <em>Add to Home screen</em>.</div>
-            <div><strong>2. Sync Your Real Data:</strong> Run the extension in Chrome/Edge on PC (or Edge Canary/Kiwi on Android) → click <em>Download .json</em> or <em>Copy Sync JSON</em> → tap <em>Import .json File</em> above on your phone.</div>
-            <div><strong>3. Privacy First:</strong> Aadhaar, bank account, mobile numbers, fees & passwords are never exported.</div>
+            <div><strong>2. Sync Your Real Data:</strong> Run the extension in Chrome/Edge on PC (or Edge Canary/Kiwi on Android) → click <em>Download .json</em> → tap <em>Import .json File</em> above on your own phone.</div>
+            <div><strong>3. Sharing a Laptop/Browser?</strong> Turn ON <em>Shared device (this tab only)</em> or tap <em>Clear Live</em> before handing over so the next student never sees your data.</div>
+            <div><strong>4. Privacy First:</strong> Aadhaar, bank account, mobile numbers, fees & passwords are never exported.</div>
           </div>
         </SectionCard>
       </div>

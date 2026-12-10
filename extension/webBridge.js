@@ -11,12 +11,20 @@
     return appReadySeen || /Aditya Mate/i.test(document.title || "");
   }
 
-  function pushStoredPayload() {
+  function pushStoredPayload(explicit) {
     if (!looksLikeAdityaMate()) return;
     chrome.storage.local.get(["adityaMateLivePayload"], (res) => {
       const payload = res?.adityaMateLivePayload;
       if (payload && payload.schema === 1 && Array.isArray(payload.attendance)) {
-        window.postMessage({ type: "ADITYA_MATE_LIVE_SYNC", payload }, "*");
+        window.postMessage(
+          {
+            type: "ADITYA_MATE_LIVE_SYNC",
+            source: "extension",
+            explicit: explicit === true,
+            payload,
+          },
+          "*"
+        );
       }
     });
   }
@@ -25,7 +33,9 @@
     if (event.source !== window) return;
     if (event.data?.type === "ADITYA_MATE_READY") {
       appReadySeen = true;
-      pushStoredPayload();
+      pushStoredPayload(false);
+    } else if (event.data?.type === "ADITYA_MATE_CLEAR_EXTENSION_SYNC") {
+      chrome.storage.local.remove(["adityaMateLivePayload"]);
     }
   });
 

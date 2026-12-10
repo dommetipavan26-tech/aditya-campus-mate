@@ -1,4 +1,5 @@
-import { Monitor, Moon, Palette, RefreshCw, Smartphone, Sun } from "lucide-react";
+import React from "react";
+import { Monitor, Moon, Palette, RefreshCw, Smartphone, Sun, Upload } from "lucide-react";
 import { DESIGN_PRESETS } from "./design/designSystem";
 import { AppProvider, useApp } from "./state/appStore";
 import {
@@ -32,8 +33,26 @@ import {
 } from "./screens/CustomizationAndToolsScreens";
 
 function TestingWorkbenchRibbon() {
-  const { settings, updateSettings, pushScreen, refreshAll, refreshing, livePayload, clearLiveSyncPayload } = useApp();
+  const {
+    settings,
+    updateSettings,
+    pushScreen,
+    refreshAll,
+    refreshing,
+    livePayload,
+    importLiveSyncFile,
+    clearLiveSyncPayload,
+  } = useApp();
   const curPreset = settings.designConfig.presetId;
+
+  const handleQuickJsonSwitch = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (await importLiveSyncFile(file)) {
+      pushScreen("timetable");
+    }
+  };
 
   return (
     <div className="test-ribbon no-print">
@@ -62,6 +81,19 @@ function TestingWorkbenchRibbon() {
             >
               Live · {livePayload.profile.rollNo || "AUS"}
             </button>
+            <label
+              className="test-pill-btn"
+              style={{ cursor: "pointer" }}
+              title="Load a different student's .json file"
+            >
+              <Upload size={12} /> Switch .json
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleQuickJsonSwitch}
+                style={{ display: "none" }}
+              />
+            </label>
             <button
               className="test-pill-btn"
               onClick={clearLiveSyncPayload}
@@ -204,7 +236,8 @@ function ActiveScreen() {
 }
 
 function ShellLayout() {
-  const { settings } = useApp();
+  const { settings, snapshot, livePayload } = useApp();
+  const screenKey = `${settings.snapshotId}:${snapshot.profile.rollNo}:${livePayload?.syncedAt ?? "demo"}`;
 
   return (
     <>
@@ -212,7 +245,7 @@ function ShellLayout() {
       <main className="app-stage">
         <div className={`app-shell ${settings.previewShell === "desktop" ? "desktop" : ""}`}>
           <AtmosphereLayer />
-          <ActiveScreen />
+          <ActiveScreen key={screenKey} />
           <LiveUpdatesBanner />
           <FloatingNavBar />
           <ToastStack />
