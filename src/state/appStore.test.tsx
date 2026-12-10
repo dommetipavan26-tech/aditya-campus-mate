@@ -302,3 +302,106 @@ describe("partial sync (salvaged data + failed portal step)", () => {
     expect(toast?.detail).toContain("attendance");
   });
 });
+
+describe("per-tester isolation (static demo until each tester imports their own file)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  /** Simulates a brand-new browser profile: empty storage, fresh provider. */
+  function freshBrowser() {
+    localStorage.clear();
+    sessionStorage.clear();
+    return setup();
+  }
+
+  test("a fresh visitor boots on static demo data with no live payload", () => {
+    const { result } = setup();
+    expect(result.current.livePayload).toBeNull();
+    expect(result.current.settings.snapshotId).toBe("midsem");
+    // Screens render the shipped static fixture — not anyone's sync:
+    expect(result.current.snapshot.profile.rollNo).toBe("25DEMO0001");
+    expect(result.current.snapshot.attendance.length).toBeGreaterThan(0);
+  });
+
+  test("tester-1's import shows tester-1's data in their own browser", async () => {
+    const { result } = setup();
+    expect(await importFile(result, makeJsonFile(makeExtensionExport()))).toBe(true);
+    expect(result.current.settings.snapshotId).toBe("live");
+    expect(result.current.snapshot.profile.rollNo).toBe("24A91A0401");
+    expect(result.current.snapshot.attendance[0].code).toBe("DEMO101");
+  });
+
+  test("tester-2 opening the site fresh sees static demo data, never tester-1's", async () => {
+    // Tester-1 syncs first, in their browser:
+    const r1 = setup();
+    await importFile(r1.result, makeJsonFile(makeExtensionExport()));
+    expect(r1.result.current.livePayload).not.toBeNull();
+
+    // Tester-2 opens the site in a different browser (empty origin storage):
+    const r2 = freshBrowser();
+    expect(r2.result.current.livePayload).toBeNull();
+    expect(r2.result.current.settings.snapshotId).toBe("midsem");
+    expect(r2.result.current.snapshot.profile.rollNo).toBe("25DEMO0001");
+
+    // Tester-1's identity must appear nowhere in what tester-2 sees
+    // (DEMO101 is deliberately NOT asserted here: it also exists in the
+    // static demo fixture, where it belongs).
+    const seen = JSON.stringify(r2.result.current.snapshot);
+    expect(seen).not.toContain("24A91A0401");
+    expect(seen).not.toContain("TEST STUDENT");
+  });
+
+  test("tester-2 importing their own file sees only their details", async () => {
+    // Tester-1 left data behind in this browser (shared-machine case):
+    const r1 = setup();
+    await importFile(r1.result, makeJsonFile(makeExtensionExport()));
+
+    // Tester-2 starts fresh (their own browser, or Clear Live on a shared one):
+    const r2 = freshBrowser();
+    const t2 = makeExtensionExport();
+    t2.profile = { name: "TESTER TWO", rollNo: "24A91A0777", cgpa: 7.7 };
+    t2.attendance = [
+      { ...t2.attendance[0], key: "t2only", code: "T2ONLY", abbr: "T2", name: "Tester Two Course" },
+    ];
+    t2.timetable = [
+      { ...t2.timetable[0], courseCode: "T2ONLY", abbr: "T2", courseName: "Tester Two Course" },
+    ];
+    t2.marksBySemester = {
+      sem4: [
+        {
+          ...t2.marksBySemester.sem4[0],
+          code: "T2ONLY",
+          abbr: "T2",
+          name: "Tester Two Course",
+        },
+      ],
+    };
+    expect(await importFile(r2.result, makeJsonFile(t2))).toBe(true);
+
+    expect(r2.result.current.settings.snapshotId).toBe("live");
+    expect(r2.result.current.snapshot.profile.rollNo).toBe("24A91A0777");
+    expect(r2.result.current.snapshot.attendance[0].code).toBe("T2ONLY");
+
+    const seen = JSON.stringify(r2.result.current.snapshot);
+    expect(seen).not.toContain("24A91A0401"); // tester-1's data is gone
+    expect(seen).not.toContain("DEMO101");
+    expect(seen).not.toContain("TEST STUDENT");
+    expect(seen).not.toContain("25DEMO0001"); // live snapshot replaces demo identity
+  });
+
+  test("Clear Live hands the browser back to static demo data", async () => {
+    const { result } = setup();
+    await importFile(result, makeJsonFile(makeExtensionExport()));
+    expect(result.current.settings.snapshotId).toBe("live");
+
+    act(() => {
+      result.current.clearLiveSyncPayload();
+    });
+    expect(result.current.livePayload).toBeNull();
+    expect(result.current.settings.snapshotId).toBe("midsem");
+    expect(result.current.snapshot.profile.rollNo).toBe("25DEMO0001");
+    expect(localStorage.getItem("aditya_mate_live_payload_v1")).toBeNull();
+  });
+});
