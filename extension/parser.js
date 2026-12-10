@@ -511,22 +511,9 @@
         }
       }
 
-      // 6. Backlogs Table (if present with rows)
-      if (joinedHeader.includes("backlog") || (joinedHeader.includes("semester") && joinedHeader.includes("subject") && joinedHeader.includes("status"))) {
-        for (let r = 1; r < rows.length; r++) {
-          const cells = rows[r];
-          const txt = cells.map((c) => c.text).join(" ");
-          if (/no\s+backlogs/i.test(txt) || cells.length < 2) continue;
-          const { code, name } = splitCodeAndName(cells[1]?.text || cells[0]?.text || "");
-          if (!code && !name) continue;
-          backlogs.push({
-            code,
-            name,
-            semester: cells[2]?.text || "Previous",
-            status: cells[cells.length - 1]?.text || "Pending",
-          });
-        }
-      }
+      // Backlogs are intentionally NOT extracted — not on the required-data
+      // list (timetable, grades present, previous grades, marks, syllabus,
+      // exams, calendar, bio data, outings). `backlogs` stays [] by design.
     }
 
     if (profile.cgpa == null && gradeSemesters.length > 0) {
