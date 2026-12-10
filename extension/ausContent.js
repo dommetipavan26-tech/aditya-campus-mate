@@ -101,6 +101,48 @@
     }
   }
 
+  // Academic accordion sections on the home page. FEE / COUNSELING /
+  // DISCIPLINARY are deliberately excluded — sensitive columns are never
+  // opened or exported.
+  const HOME_SECTIONS = [
+    "BIO-DATA",
+    "PERFORMANCE (Present)",
+    "PERFORMANCE (Past)",
+    "BACKLOGS",
+    "OUTINGS",
+  ];
+
+  /**
+   * Expand the academic accordion sections (if collapsed) and let any
+   * lazily-loaded content land in the DOM before the sync reads it.
+   * One click per section, innermost element last-in-document-order, so a
+   * bubbled handler can never toggle a section twice.
+   */
+  async function expandHomeSections() {
+    try {
+      const wanted = new Map(HOME_SECTIONS.map((s) => [s.toLowerCase(), null]));
+      const nodes = document.querySelectorAll("a, button, legend, h1, h2, h3, h4, h5, div, span");
+      for (const el of nodes) {
+        const key = (el.textContent || "")
+          .replace(/\s+/g, " ")
+          .replace(/^[\s▶▸►•\-–>]+/, "")
+          .trim()
+          .toLowerCase();
+        if (wanted.has(key)) wanted.set(key, el); // last match wins = innermost
+      }
+      let clicked = 0;
+      for (const el of wanted.values()) {
+        if (el && typeof el.click === "function") {
+          el.click();
+          clicked++;
+        }
+      }
+      if (clicked > 0) await new Promise((resolve) => setTimeout(resolve, 900));
+    } catch {
+      // Never let UI expansion break the sync.
+    }
+  }
+
   async function collectLiveCampusConnectData(onProgress) {
     const P = parser();
     if (!P) throw new Error("AdityaMateParser not loaded");
@@ -162,11 +204,69 @@
       }
     }
 
+    // 1.5 Home page (StudentMaster.aspx) — the landing page carries the bio
+    //     accordion sections, the greeting name and the header photo. Read it
+    //     from the live DOM when we are already on it (expanding the academic
+    //     sections first), otherwise fetch it.
+    step("1/7 Reading home bio sections...");
+    let homeHtml = "";
+    let homeMs = 0;
+    try {
+      if (/studentmaster\.aspx/i.test(window.location.pathname)) {
+        const t0 = performance.now();
+        await expandHomeSections();
+        homeHtml = document.documentElement.outerHTML;
+        homeMs = Math.round(performance.now() - t0);
+      } else {
+        const homeRes = await timedFetch(`${portalOrigin}${basePrefix}StudentMaster.aspx`);
+        if (homeRes.ok && !homeRes.looksLoggedOut) {
+          homeHtml = homeRes.text;
+          homeMs = homeRes.durationMs;
+        }
+      }
+    } catch {
+      // Best-effort — the profile sources above still apply.
+    }
+
+    let homeExtras = { name: "", photoSrc: "", links: {} };
+    if (homeHtml) {
+      homeExtras = P.parseStudentMasterExtras(homeHtml);
+      const homeSalvage = P.salvageProfileFromPage(homeHtml, profileResult);
+      profileResult = homeSalvage.result;
+      let nameAdded = false;
+      if (!profileResult.profile.name && homeExtras.name) {
+        profileResult = {
+          ...profileResult,
+          profile: { ...profileResult.profile, name: homeExtras.name },
+        };
+        nameAdded = true;
+      }
+      let photoAdded = false;
+      if (!profileResult.profilePhotoSrc && homeExtras.photoSrc) {
+        profileResult = { ...profileResult, profilePhotoSrc: homeExtras.photoSrc };
+        photoAdded = true;
+      }
+      const homeAdded = homeSalvage.salvaged.total > 0 || nameAdded || photoAdded;
+      if (homeAdded) {
+        syncLog.push({
+          endpoint: `GET ${basePrefix}StudentMaster.aspx (home sections)`,
+          statusCode: 200,
+          durationMs: homeMs,
+          summary:
+            `Home salvage: ${homeSalvage.salvaged.attendance} attendance, ` +
+            `${homeSalvage.salvaged.gradeSemesters} grades, ` +
+            `${homeSalvage.salvaged.profileFields} bio fields` +
+            (nameAdded ? ", greeting name" : "") +
+            (photoAdded ? ", header photo" : ""),
+        });
+      }
+    }
+
     // 2. Detailed Marks Report — also the last-resort source for the profile
     //    tables when both profile endpoints failed.
     step("2/7 Reading marks & grades...");
     const marksRes = await timedFetch(MARKS_URL);
-    const marksResult = marksRes.ok && !marksRes.looksLoggedOut
+    let marksResult = marksRes.ok && !marksRes.looksLoggedOut
       ? P.parseMarksReportHtml(marksRes.text)
       : { gradeSemesters: [], marksBySemester: {} };
     syncLog.push({
@@ -192,6 +292,77 @@
             `Backfilled ${salvage.salvaged.attendance} attendance rows & ` +
             `${salvage.salvaged.profileFields} profile fields`,
         });
+      }
+    }
+
+    // 2.5 Menu fallbacks: the portal's own pages for whatever is still empty.
+    //     These render server-side and keep working even when
+    //     ShowStudentProfileNew is returning HTTP 500.
+    const menuJobs = [
+      {
+        label: "attendance",
+        href: homeExtras.links.attendance,
+        kind: "profile",
+        when: () => profileResult.attendance.length === 0,
+      },
+      {
+        label: "grade card",
+        href: homeExtras.links.gradeCard,
+        kind: "profile",
+        when: () => profileResult.gradeSemesters.length === 0,
+      },
+      {
+        label: "marks",
+        href: homeExtras.links.marks,
+        kind: "marks",
+        when: () => Object.keys(marksResult.marksBySemester || {}).length === 0,
+      },
+    ];
+    for (const job of menuJobs) {
+      if (!job.href || !job.when()) continue;
+      try {
+        const abs = new URL(job.href, `${portalOrigin}${basePrefix}`).toString();
+        if (!abs.startsWith(portalOrigin)) continue;
+        step(`2/7 Reading ${job.label} page...`);
+        const res = await timedFetch(abs);
+        if (!res.ok || res.looksLoggedOut) continue;
+        const logMenuEntry = (summary) => {
+          syncLog.push({
+            endpoint: `GET ${new URL(abs).pathname} (menu fallback)`,
+            statusCode: res.statusCode,
+            durationMs: res.durationMs,
+            summary,
+          });
+        };
+        if (job.kind === "profile") {
+          const s = P.salvageProfileFromPage(res.text, profileResult);
+          if (s.salvaged.total > 0) {
+            profileResult = s.result;
+            logMenuEntry(
+              `${job.label}: backfilled ${s.salvaged.attendance} attendance, ` +
+                `${s.salvaged.gradeSemesters} grades, ${s.salvaged.profileFields} bio fields`
+            );
+          }
+        } else {
+          const r = P.parseMarksReportHtml(res.text);
+          let added = false;
+          if (Object.keys(r.marksBySemester || {}).length > 0) {
+            marksResult = { ...marksResult, marksBySemester: r.marksBySemester };
+            added = true;
+          }
+          if (profileResult.gradeSemesters.length === 0 && (r.gradeSemesters || []).length > 0) {
+            profileResult = { ...profileResult, gradeSemesters: r.gradeSemesters };
+            added = true;
+          }
+          if (added) {
+            logMenuEntry(
+              `${job.label}: ${Object.keys(r.marksBySemester || {}).length} marks groups, ` +
+                `${(r.gradeSemesters || []).length} grade semesters`
+            );
+          }
+        }
+      } catch {
+        // Best-effort — the final guard decides if the sync is empty.
       }
     }
 

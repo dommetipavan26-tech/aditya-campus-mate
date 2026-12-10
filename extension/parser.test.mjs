@@ -429,3 +429,71 @@ test("salvageProfileFromPage backfills attendance/profile/grades from an alterna
     r2.salvaged.attendance + r2.salvaged.gradeSemesters + r2.salvaged.profileFields + r2.salvaged.marks
   );
 });
+
+test("parseStudentMasterExtras reads the greeting name, header photo, and menu links", () => {
+  const html = `
+    <html><body>
+      <div class="header">
+        <img src="/aus/images/aditya-logo.png" />
+        <img src="/aus/images/nirf-badge.png" />
+        <img src="/aus/images/gallery1.png" />
+        <img src="/aus/images/StudentPhoto.ashx?rid=77" alt="photo" />
+      </div>
+      <div class="greet">Hi...PERI SRILAKSHMI VAISHNAVI</div>
+      <a href="#">Please check the payment status</a>
+      <ul class="menu">
+        <li><a href="/aus/default.aspx">HOME</a></li>
+        <li><a href="/aus/attendance.aspx?scrid=5">ATTENDANCE</a></li>
+        <li><a href="/aus/marks.aspx?scrid=9">MARKS</a></li>
+        <li><a href="/aus/grade.aspx?scrid=11">GRADE CARD</a></li>
+        <li><a href="/aus/lessonplan.aspx?scrid=20">LESSON PLAN</a></li>
+        <li><a href="/aus/logout.aspx">Logout</a></li>
+      </ul>
+    </body></html>`;
+  const ex = P.parseStudentMasterExtras(html);
+  assert.equal(ex.name, "PERI SRILAKSHMI VAISHNAVI");
+  // logo/nirf filtered; gallery image has no semantic name → not trusted;
+  // the semantically named student photo wins:
+  assert.equal(ex.photoSrc, "/aus/images/StudentPhoto.ashx?rid=77");
+  assert.equal(ex.links.attendance, "/aus/attendance.aspx?scrid=5");
+  assert.equal(ex.links.marks, "/aus/marks.aspx?scrid=9");
+  assert.equal(ex.links.gradeCard, "/aus/grade.aspx?scrid=11");
+  assert.equal(ex.links.lessonPlan, "/aus/lessonplan.aspx?scrid=20");
+  assert.equal(ex.links.home, undefined);
+});
+
+test("parseStudentMasterExtras trims trailing header noise from the greeting name", () => {
+  const ex = P.parseStudentMasterExtras(
+    `<td>Hi...JOHN DOE Please check the payment status at Online Transactions link</td>`
+  );
+  assert.equal(ex.name, "JOHN DOE");
+});
+
+test("salvageProfileFromPage reads collapsed accordion sections from the home page", () => {
+  const homeHtml = `
+    <div class="panel" style="display: none;">
+      <table>
+        <tr><td>Sl.No.</td><td>Course</td><td>Faculty</td><td>Held</td><td>Attend</td><td>%</td></tr>
+        <tr><td>1</td><td>2501CS11-Theory Of Computation</td><td>4017-DR. PHANI</td><td>30</td><td>27</td><td>90.00</td></tr>
+      </table>
+    </div>
+    <div class="panel" style="display: none;">
+      <table>
+        <tr><td>RollNo</td><td>24A91A0401</td><td>Name</td><td>HOME STUDENT</td></tr>
+      </table>
+    </div>`;
+  const emptyPrimary = {
+    profile: {},
+    attendance: [],
+    gradeSemesters: [],
+    backlogs: [],
+    outings: [],
+    internalMarksParsed: {},
+  };
+  const { result, salvaged } = P.salvageProfileFromPage(homeHtml, emptyPrimary);
+  assert.equal(result.attendance.length, 1);
+  assert.equal(result.attendance[0].percent, 90);
+  assert.equal(result.profile.rollNo, "24A91A0401");
+  assert.equal(result.profile.name, "HOME STUDENT");
+  assert.ok(salvaged.total >= 2);
+});
