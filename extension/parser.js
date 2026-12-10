@@ -878,6 +878,64 @@
   }
 
   /**
+   * Read the student home page (StudentMaster.aspx): the greeting name
+   * ("Hi...NAME"), the header avatar photo, and the left-menu links the
+   * portal itself provides — used as direct fallback sources for whatever
+   * the profile AJAX endpoint failed to deliver. No URLs are guessed; they
+   * come straight from the page's own menu.
+   */
+  function parseStudentMasterExtras(html) {
+    const src = String(html || "");
+    const out = { name: "", photoSrc: "", links: {} };
+    if (!src) return out;
+
+    // Greeting header: "Hi...PERI SRILAKSHMI VAISHNAVI"
+    const nameM = src.match(/Hi\s*(?:\.{2,}|…)\s*([^<]{3,80})/i);
+    if (nameM) {
+      const name = decodeEntities(nameM[1])
+        .replace(/\s+/g, " ")
+        .replace(/\s+(?:please|change\s+password|logout|online\s+transactions)\b.*$/i, "")
+        .trim();
+      if (name.length >= 3 && !/^(?:hi|hello)$/i.test(name)) out.name = name;
+    }
+
+    // Header avatar. Logos/accreditation badges are filtered out and only a
+    // semantically named image (photo/student/profile/…) is trusted, so a
+    // random content image can never be mistaken for the student photo.
+    const imgRe = /<img\b[^>]*\ssrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
+    let m;
+    while ((m = imgRe.exec(src)) !== null) {
+      const imgSrc = decodeEntities(m[1]).trim();
+      if (!imgSrc) continue;
+      if (/logo|nirf|naac|nba|badge|accredit|icon|flag|spacer|arrow|favicon|blank|transparent|loading|1x1/i.test(imgSrc)) {
+        continue;
+      }
+      if (/photo|student|profile|user|avatar|pic|showimage|getimage|loadimage|imagehandler/i.test(imgSrc + " " + m[0])) {
+        out.photoSrc = imgSrc;
+        break;
+      }
+    }
+
+    // Left-menu links → portal-provided URLs for direct page fallbacks.
+    const aRe = /<a\b[^>]*\shref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    while ((m = aRe.exec(src)) !== null) {
+      const href = decodeEntities(m[1]).trim();
+      if (!href || /^(?:#|javascript:|mailto:)/i.test(href)) continue;
+      const label = stripTags(m[2]).replace(/\s+/g, " ").trim().toLowerCase();
+      if (!out.links.attendance && /^(?:attendance|student attendance)$/.test(label)) {
+        out.links.attendance = href;
+      } else if (!out.links.marks && /^(?:marks|student marks)$/.test(label)) {
+        out.links.marks = href;
+      } else if (!out.links.gradeCard && /grade\s*card/.test(label)) {
+        out.links.gradeCard = href;
+      } else if (!out.links.lessonPlan && /lesson\s*plan/.test(label)) {
+        out.links.lessonPlan = href;
+      }
+    }
+    return out;
+  }
+
+  /**
    * Salvage profile/attendance/grade tables from an alternate portal page
    * (profile page shell, marks report) when ShowStudentProfileNew failed or
    * returned nothing. Only ever fills gaps — existing values are never
@@ -1059,6 +1117,7 @@
     parseCalendarHtml,
     parseExamScheduleResponse,
     parseHallTicketHtml,
+    parseStudentMasterExtras,
     salvageProfileFromPage,
     assembleLiveSyncPayload,
   };

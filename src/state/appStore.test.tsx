@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import React from "react";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { AppProvider, useApp } from "./appStore";
 import { LiveSyncPayload } from "../data/liveSync";
 
@@ -444,5 +444,31 @@ describe("portal bio-data completeness (reg no, name, photo)", () => {
     expect(p.regulation).toBe("R23");
     expect(p.batch).toBe("2024-2028");
     expect(p.collegeEmail).toBe("24a91a0401@adityauniversity.in");
+  });
+});
+
+describe("staleness auto-refresh handshake", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  test("READY carries pageMaxAgeH so the extension knows when to auto re-sync", () => {
+    const spy = vi.spyOn(window, "postMessage");
+    try {
+      setup();
+      const ready = spy.mock.calls
+        .map((c) => c[0] as unknown)
+        .find(
+          (d): d is { type: string; maxAgeH?: number } =>
+            Boolean(d) &&
+            typeof d === "object" &&
+            (d as { type?: string }).type === "ADITYA_MATE_READY"
+        );
+      expect(ready).toBeTruthy();
+      expect(ready?.maxAgeH).toBe(6); // DEFAULT_SETTINGS.tunables.pageMaxAgeH
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -54,6 +54,17 @@ function TestingWorkbenchRibbon() {
     }
   };
 
+  // How old the loaded sync is — makes a stale payload visible at a glance
+  // (the extension auto-refreshes it past pageMaxAgeH, so this resets too).
+  const syncAgeLabel = (() => {
+    const t = Date.parse(livePayload?.syncedAt || "");
+    if (!livePayload || !Number.isFinite(t)) return "";
+    const hours = (Date.now() - t) / 3_600_000;
+    if (hours < 1) return "";
+    if (hours < 48) return ` · ${Math.floor(hours)}h`;
+    return ` · ${Math.floor(hours / 24)}d`;
+  })();
+
   return (
     <div className="test-ribbon no-print">
       <div className="test-ribbon-group">
@@ -84,7 +95,7 @@ function TestingWorkbenchRibbon() {
               onClick={() => updateSettings({ snapshotId: "live" })}
               title={`Synced ${new Date(livePayload.syncedAt).toLocaleString()}`}
             >
-              Live · {livePayload.profile?.rollNo || "AUS"}
+              Live · {livePayload.profile?.rollNo || "AUS"}{syncAgeLabel}
             </button>
             <label
               className="test-pill-btn"

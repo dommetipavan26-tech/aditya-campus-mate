@@ -34,6 +34,17 @@
     if (event.data?.type === "ADITYA_MATE_READY") {
       appReadySeen = true;
       pushStoredPayload(false);
+      // Ask the background to refresh the stored sync when it is older than
+      // the site's pageMaxAgeH — this is what updates a 2-day-old payload
+      // the moment the tester re-opens the web app.
+      try {
+        chrome.runtime?.sendMessage?.({
+          type: "ADITYA_MATE_REFRESH_IF_STALE",
+          maxAgeH: event.data?.maxAgeH,
+        });
+      } catch {
+        // background without the refresh listener — ignore
+      }
     } else if (event.data?.type === "ADITYA_MATE_CLEAR_EXTENSION_SYNC") {
       chrome.storage.local.remove(["adityaMateLivePayload"]);
     }
