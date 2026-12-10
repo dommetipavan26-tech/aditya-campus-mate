@@ -229,10 +229,49 @@ export function buildSnapshotFromLivePayload(
   };
 }
 
+/**
+ * Returns a human-readable reason the value is NOT a valid live payload, or null when valid.
+ * Keeps the exact contract of isValidLivePayload: schema === 1, attendance[], syncedAt string.
+ */
+export function describeLivePayloadIssue(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return "Top level must be a JSON object (not an array or primitive)";
+  }
+  const p = raw as Partial<LiveSyncPayload> & Record<string, unknown>;
+  if (p.schema !== 1) {
+    return p.schema === undefined
+      ? 'Missing "schema": 1 — this does not look like an Aditya Mate sync export'
+      : `Unsupported schema ${JSON.stringify(p.schema)} — expected 1`;
+  }
+  if (!Array.isArray(p.attendance)) {
+    return 'Missing "attendance" array';
+  }
+  if (typeof p.syncedAt !== "string") {
+    return 'Missing "syncedAt" ISO timestamp';
+  }
+  return null;
+}
+
 export function isValidLivePayload(raw: unknown): raw is LiveSyncPayload {
-  if (!raw || typeof raw !== "object") return false;
-  const p = raw as Partial<LiveSyncPayload>;
-  return p.schema === 1 && Array.isArray(p.attendance) && typeof p.syncedAt === "string";
+  return describeLivePayloadIssue(raw) === null;
+}
+
+/**
+ * Decodes a File's bytes to text, honouring UTF-8 and UTF-16 byte-order marks
+ * so .json files saved by Windows Notepad (UTF-16) still import.
+ */
+export async function decodeFileText(file: File): Promise<string> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (buf[0] === 0xff && buf[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(buf.subarray(2));
+  }
+  if (buf[0] === 0xfe && buf[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(buf.subarray(2));
+  }
+  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+    return new TextDecoder("utf-8").decode(buf.subarray(3));
+  }
+  return new TextDecoder("utf-8").decode(buf);
 }
 
 export type { DayCode };
