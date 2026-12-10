@@ -116,7 +116,9 @@
   async function expandHomeSections() {
     try {
       const wanted = new Map(HOME_SECTIONS.map((s) => [s.toLowerCase(), null]));
-      const nodes = document.querySelectorAll("a, button, legend, h1, h2, h3, h4, h5, div, span");
+      const nodes = document.querySelectorAll(
+        "a, button, legend, h1, h2, h3, h4, h5, h6, div, span, li, td, dt, label"
+      );
       for (const el of nodes) {
         const key = (el.textContent || "")
           .replace(/\s+/g, " ")
@@ -143,6 +145,9 @@
     if (!P) throw new Error("AdityaMateParser not loaded");
 
     const syncLog = [];
+    // Every data source actually attempted — appended to the failure message
+    // so a screenshot of the popup error proves which build ran and what it tried.
+    const sourcesTried = [];
     const step = (msg) => {
       if (typeof onProgress === "function") onProgress(msg);
     };
@@ -169,6 +174,7 @@
         `${profileResult.gradeSemesters.length} grade semesters` +
         (attempts > 1 ? ` (after ${attempts} attempts)` : ""),
     });
+    sourcesTried.push(attempts > 1 ? `profile ×${attempts}` : "profile");
 
     // Fallback A: the AJAX endpoint 500'd (or came back empty) → try loading
     // the profile page itself, which may render the same tables server-side.
@@ -177,6 +183,7 @@
       (profileResult.attendance.length === 0 && profileResult.gradeSemesters.length === 0)
     ) {
       step("1/7 Trying profile page fallback...");
+      sourcesTried.push("profile page");
       try {
         const pageRes = await timedFetch(PROFILE_PAGE_URL);
         if (pageRes.ok && !pageRes.looksLoggedOut) {
@@ -225,6 +232,7 @@
 
     let homeExtras = { name: "", photoSrc: "", links: {} };
     if (homeHtml) {
+      sourcesTried.push("home page");
       homeExtras = P.parseStudentMasterExtras(homeHtml);
       const homeSalvage = P.salvageProfileFromPage(homeHtml, profileResult);
       profileResult = homeSalvage.result;
@@ -261,6 +269,7 @@
     //    tables when both profile endpoints failed.
     step("2/7 Reading marks & grades...");
     const marksRes = await timedFetch(MARKS_URL);
+    sourcesTried.push("marks report");
     let marksResult = marksRes.ok && !marksRes.looksLoggedOut
       ? P.parseMarksReportHtml(marksRes.text)
       : { gradeSemesters: [], marksBySemester: {} };
@@ -320,6 +329,7 @@
         if (!abs.startsWith(portalOrigin)) continue;
         step(`2/7 Reading ${job.label} page...`);
         const res = await timedFetch(abs);
+        sourcesTried.push(`${job.label} page`);
         if (!res.ok || res.looksLoggedOut) continue;
         const logMenuEntry = (summary) => {
           syncLog.push({
@@ -472,10 +482,11 @@
     // writing an empty .adityamate.json that the web app can only warn about.
     if (!hasAnyData) {
       const failedStep = syncLog.find((l) => l.statusCode >= 500);
+      const tried = sourcesTried.length > 0 ? ` Tried: ${sourcesTried.join(", ")}.` : "";
       throw new Error(
         failedStep
-          ? `Sync produced no data (${failedStep.endpoint.split("/").pop()} → HTTP ${failedStep.statusCode}). Please retry later.`
-          : "Campus Connect returned no student data. Please sign in again on info.aec.edu.in/aus/default.aspx and re-sync."
+          ? `Sync produced no data (${failedStep.endpoint.split("/").pop()} → HTTP ${failedStep.statusCode}).${tried} Please retry later.`
+          : `Campus Connect returned no student data.${tried} Please sign in again on info.aec.edu.in/aus/default.aspx and re-sync.`
       );
     }
 
