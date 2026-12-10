@@ -333,7 +333,9 @@ export function TopBar({
 export function LiveUpdatesBanner() {
   const { settings, snapshot, pushScreen } = useApp();
   if (!settings.liveUpdates) return null;
+  const focusCourse = snapshot.courses[0];
   const nextPaper = snapshot.exams.find((e) => e.date);
+  if (!focusCourse && !nextPaper) return null;
   return (
     <div className="live-update-pill">
       <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
@@ -347,7 +349,8 @@ export function LiveUpdatesBanner() {
           }}
         />
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          Live update · {snapshot.courses[0]?.abbr} ({snapshot.courses[0]?.room}) ·{" "}
+          Live update ·{" "}
+          {focusCourse ? `${focusCourse.abbr} (${focusCourse.room || "Room TBA"})` : "Campus Connect synced"} ·{" "}
           {nextPaper ? `${nextPaper.examType} ${nextPaper.code} on ${nextPaper.date}` : "Class schedule active"}
         </span>
       </div>

@@ -79,7 +79,7 @@ function TestingWorkbenchRibbon() {
               onClick={() => updateSettings({ snapshotId: "live" })}
               title={`Synced ${new Date(livePayload.syncedAt).toLocaleString()}`}
             >
-              Live · {livePayload.profile.rollNo || "AUS"}
+              Live · {livePayload.profile?.rollNo || "AUS"}
             </button>
             <label
               className="test-pill-btn"

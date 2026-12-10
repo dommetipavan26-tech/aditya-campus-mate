@@ -1039,6 +1039,7 @@ export function InspectorScreen() {
 export function DeveloperScreen() {
   const {
     settings,
+    livePayload,
     updateSettings,
     simulateChange,
     examSimulated401,
@@ -1056,12 +1057,20 @@ export function DeveloperScreen() {
             options={[
               { id: "midsem", label: "Mid-Sem Test" },
               { id: "day1", label: "Day-1 Mirror (Dec 8)" },
+              ...(livePayload ? [{ id: "live" as const, label: "Live Sync" }] : []),
             ]}
             value={settings.snapshotId}
             onChange={(id) => {
               setOverrideAttendance(null);
               updateSettings({ snapshotId: id });
-              showToast(`Loaded ${id === "midsem" ? "Mid-Semester Test" : "Day-1 Live Mirror"}`);
+              showToast(
+                id === "midsem"
+                  ? "Loaded Mid-Semester Test"
+                  : id === "day1"
+                    ? "Loaded Day-1 Live Mirror"
+                    : "Live sync stays active",
+                id === "live" ? `${livePayload?.attendance.length ?? 0} live courses loaded` : undefined
+              );
             }}
           />
         </SectionCard>
@@ -1210,7 +1219,7 @@ export function SandboxScreen() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${(livePayload.profile.rollNo || "aditya-mate").toLowerCase()}.adityamate.json`;
+    a.download = `${(livePayload.profile?.rollNo || "aditya-mate").toLowerCase()}.adityamate.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast("Downloaded sync snapshot", "Transfer to phone & tap Import .json File");
@@ -1223,7 +1232,7 @@ export function SandboxScreen() {
         <SectionCard
           title={
             livePayload
-              ? `Live Student Data (${livePayload.profile.name || "Student"} · ${livePayload.profile.rollNo || "AUS"})`
+              ? `Live Student Data (${livePayload.profile?.name || "Student"} · ${livePayload.profile?.rollNo || "AUS"})`
               : "Chrome Extension & Mobile Sync"
           }
           subtitle={

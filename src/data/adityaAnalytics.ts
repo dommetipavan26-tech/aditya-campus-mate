@@ -15,7 +15,8 @@ export function projectAttendance(
   course: Pick<AttendanceCourse, "attended" | "held" | "percent">,
   attendExtra: number,
   skipExtra: number,
-  odPending: number
+  odPending: number,
+  threshold: number = ATTENDANCE_THRESHOLD
 ): AttendanceProjection {
   const safeOd = Math.min(odPending, Math.max(0, course.held - course.attended));
   const attended = course.attended + attendExtra + safeOd;
@@ -32,7 +33,7 @@ export function projectAttendance(
     percent,
     label: total > 0 ? percent.toFixed(1) : "100.0",
     deltaLabel,
-    safe: percent >= ATTENDANCE_THRESHOLD,
+    safe: percent >= threshold,
   };
 }
 
