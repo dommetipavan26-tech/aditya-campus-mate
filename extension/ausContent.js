@@ -101,16 +101,11 @@
     }
   }
 
-  // Academic accordion sections on the home page. FEE / COUNSELING /
-  // DISCIPLINARY are deliberately excluded — sensitive columns are never
-  // opened or exported.
-  const HOME_SECTIONS = [
-    "BIO-DATA",
-    "PERFORMANCE (Present)",
-    "PERFORMANCE (Past)",
-    "BACKLOGS",
-    "OUTINGS",
-  ];
+  // Required-data accordion sections on the home page ONLY:
+  // bio data, grades present (attendance), previous grades, outings.
+  // Deliberately excluded: BACKLOGS, FEE, COUNSELING, DISCIPLINARY —
+  // not on the required list, so those columns are never opened.
+  const HOME_SECTIONS = ["BIO-DATA", "PERFORMANCE (Present)", "PERFORMANCE (Past)", "OUTINGS"];
 
   /**
    * Expand the academic accordion sections (if collapsed) and let any

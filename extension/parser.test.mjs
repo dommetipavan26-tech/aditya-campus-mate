@@ -508,3 +508,31 @@ test("salvageProfileFromPage reads collapsed accordion sections from the home pa
   assert.equal(result.profile.name, "HOME STUDENT");
   assert.ok(salvaged.total >= 2);
 });
+
+test("backlogs are never extracted — not on the required-data list", async () => {
+  const html = JSON.stringify({
+    d: `<div>
+      <table>
+        <tr><th>Semester</th><th>Subject</th><th>Status</th></tr>
+        <tr><td>III</td><td>2401CS05-Data Structures</td><td>Pending</td></tr>
+      </table>
+      <table><tr><td>Student have no backlogs</td></tr></table>
+    </div>`,
+  });
+  const res = P.parseProfileHtml(html);
+  assert.equal(res.backlogs.length, 0);
+  assert.equal(JSON.stringify(res).includes("Data Structures"), false);
+});
+
+test("sync opens only required home-page sections (no BACKLOGS/FEE/COUNSELING)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./ausContent.js", import.meta.url), "utf8");
+  const m = src.match(/const HOME_SECTIONS = \[([^\]]*)\]/);
+  assert.ok(m, "HOME_SECTIONS array not found in ausContent.js");
+  assert.ok(!m[1].includes("BACKLOGS"), "BACKLOGS must not be auto-expanded");
+  assert.ok(!m[1].includes("FEE"), "FEE must not be auto-expanded");
+  assert.ok(m[1].includes("BIO-DATA"));
+  assert.ok(m[1].includes("PERFORMANCE (Present)"));
+  assert.ok(m[1].includes("PERFORMANCE (Past)"));
+  assert.ok(m[1].includes("OUTINGS"));
+});

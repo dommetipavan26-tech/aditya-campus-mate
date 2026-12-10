@@ -123,7 +123,7 @@ export function OutingsScreen() {
           }}
         >
           <HeroWatermark />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, position: "relative", zIndex: 1 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 4, position: "relative", zIndex: 1 }}>
             <div style={{ padding: "10px 12px", borderRadius: 12, background: "var(--card)", color: "var(--fg)" }}>
               <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>Apply</div>
               <div className="nums" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>24 h – 30 days ahead</div>
@@ -135,20 +135,6 @@ export function OutingsScreen() {
             <div style={{ padding: "10px 12px", borderRadius: 12, background: "var(--card)", color: "var(--fg)" }}>
               <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>Back by</div>
               <div className="nums" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>8 PM</div>
-            </div>
-            <div style={{ padding: "10px 12px", borderRadius: 12, background: "var(--card)", color: "var(--fg)" }}>
-              <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>Backlogs</div>
-              <div
-                className="nums"
-                style={{
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  marginTop: 2,
-                  color: snapshot.backlogs.length === 0 ? "var(--success)" : "var(--danger)",
-                }}
-              >
-                {snapshot.backlogs.length === 0 ? "0 active" : `${snapshot.backlogs.length} active`}
-              </div>
             </div>
           </div>
 

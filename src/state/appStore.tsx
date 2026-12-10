@@ -62,7 +62,7 @@ export const FEATURES: FeatureDef[] = [
   { id: "marks", label: "Marks", group: "Exams & results", subtitle: "Internal & CIE breakdown" },
   { id: "grades", label: "Grades", group: "Exams & results", subtitle: "Grade card & CGPA planner" },
   { id: "calendar", label: "Calendar", group: "Campus", subtitle: "Academic calendar & holidays" },
-  { id: "outings", label: "Outings", group: "Campus", subtitle: "Outing status & backlogs" },
+  { id: "outings", label: "Outings", group: "Campus", subtitle: "Outing status & requests" },
   { id: "profile", label: "Profile", group: "Tools", subtitle: "Bio-data & enrolled faculty" },
 ];
 
