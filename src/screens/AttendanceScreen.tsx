@@ -360,7 +360,7 @@ function CourseCalculatorModal({
   const [od, setOd] = useState(0);
   const [goal, setGoal] = useState(settings.tunables.attendanceGoal || 75);
 
-  const proj = projectAttendance(course, attend, skip, od);
+  const proj = projectAttendance(course, attend, skip, od, goal);
   const left = course.upcomingRemaining + course.unposted;
   const split = attendanceGoalSplit(goal, course.attended, course.held, left);
   const resetActive = attend > 0 || skip > 0 || od > 0;
@@ -595,7 +595,8 @@ function StepperRow({
 }
 
 function SkipDaysPlannerModal({ onClose }: { onClose: () => void }) {
-  const { snapshot } = useApp();
+  const { snapshot, settings } = useApp();
+  const goal = settings.tunables.attendanceGoal || ATTENDANCE_THRESHOLD;
   const [skipDays, setSkipDays] = useState(1);
 
   return (
@@ -606,7 +607,7 @@ function SkipDaysPlannerModal({ onClose }: { onClose: () => void }) {
         </SectionCard>
         {snapshot.attendance.map((c) => {
           const classesPerDay = c.isLab ? 2 : 1;
-          const proj = projectAttendance(c, 0, skipDays * classesPerDay, 0);
+          const proj = projectAttendance(c, 0, skipDays * classesPerDay, 0, goal);
           return (
             <div
               key={c.key}

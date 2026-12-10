@@ -36,6 +36,9 @@ jobs:
       - name: Run extension parser tests
         run: node --test extension/parser.test.mjs
 
+      - name: Run web app unit tests
+        run: npm test
+
       - name: Build production site
         run: npm run build
 

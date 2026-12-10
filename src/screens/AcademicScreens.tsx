@@ -149,7 +149,11 @@ export function MarksScreen() {
   const [filter, setFilter] = useState<"all" | "theory" | "lab">("all");
   const [expanded, setExpanded] = useState<string[]>([]);
 
-  const semKey = settings.selectedSemester in snapshot.marksBySemester ? settings.selectedSemester : "sem4";
+  const semKeys = Object.keys(snapshot.marksBySemester);
+  const semKey =
+    settings.selectedSemester in snapshot.marksBySemester
+      ? settings.selectedSemester
+      : semKeys[0] ?? settings.selectedSemester;
   const courses = snapshot.marksBySemester[semKey] ?? [];
   const labCount = courses.filter((c) => c.isLab).length;
   const filtered = useMemo(() => {
@@ -1002,6 +1006,11 @@ export function ExamsScreen() {
                     <div><strong>Branch:</strong> {activeHt.branch}</div>
                     <div><strong>Center:</strong> {activeHt.center}</div>
                   </div>
+                  {activeHt.papers.length === 0 && (
+                    <div style={{ fontSize: 12.5, color: "var(--muted-fg)", padding: "8px 2px" }}>
+                      No exam papers published for this session yet — they appear once the exam cell uploads the schedule.
+                    </div>
+                  )}
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {activeHt.papers.map((p) => (
                       <div
@@ -1095,6 +1104,11 @@ export function SyllabusScreen() {
                 subtitle={`${c.code} · ${c.credits} Credits · ${c.faculty}`}
               >
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {c.units.length === 0 && (
+                    <div style={{ padding: "8px 10px", borderRadius: 10, background: "var(--surface)", fontSize: 12.5, color: "var(--muted-fg)" }}>
+                      Unit breakdown isn't part of live sync yet — grab the official syllabus PDF above.
+                    </div>
+                  )}
                   {c.units.map((u) => (
                     <div
                       key={u.title}

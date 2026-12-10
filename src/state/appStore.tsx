@@ -486,7 +486,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         source,
         appliedAt: Date.now(),
         sessionOnly: useSession,
-        rollNo: payload.profile.rollNo || "",
+        rollNo: payload.profile?.rollNo || "",
       };
       try {
         if (useSession) {
@@ -525,12 +525,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           source: source === "extension" ? "ChromeExtension" : "TestingSandbox",
           statusCode: 200,
           durationMs: 0,
-          summary: `Applied ${source} live data for ${payload.profile.rollNo || "student"} (${payload.attendance.length} courses)`,
+          summary: `Applied ${source} live data for ${payload.profile?.rollNo || "student"} (${payload.attendance.length} courses)`,
         },
       ]);
       showToast(
         "Live Campus Connect data loaded",
-        `${payload.profile.rollNo || "AUS"} · ${payload.attendance.length} attendance rows synced`,
+        `${payload.profile?.rollNo || "AUS"} · ${payload.attendance.length} attendance rows synced`,
         { tone: "success" }
       );
     },
@@ -549,7 +549,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             source: curMeta?.source ?? "file",
             appliedAt: curMeta?.appliedAt ?? Date.now(),
             sessionOnly: next,
-            rollNo: cur.profile.rollNo || "",
+            rollNo: cur.profile?.rollNo || "",
           };
           if (next) {
             sessionStorage.setItem(LIVE_SESSION_PAYLOAD_KEY, JSON.stringify(cur));
@@ -674,7 +674,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (
           cur &&
           cur.syncedAt === msg.payload.syncedAt &&
-          cur.profile.rollNo === msg.payload.profile.rollNo &&
+          cur.profile?.rollNo === msg.payload.profile?.rollNo &&
           settingsRef.current.snapshotId === "live"
         ) {
           return;

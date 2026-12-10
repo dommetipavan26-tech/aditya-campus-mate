@@ -47,6 +47,7 @@ function formatCountdown(targetSec: number, ends: boolean): { value: string; suf
 
 export function TimetableScreen() {
   const { settings, updateSettings, snapshot, pushScreen } = useApp();
+  const goal = settings.tunables.attendanceGoal || 75;
   const [selectedDay, setSelectedDay] = useState<DayCode>(() => {
     const idx = new Date().getDay();
     return idx >= 1 && idx <= 6 ? DAYS[idx - 1] : "Mon";
@@ -361,7 +362,7 @@ export function TimetableScreen() {
                       <div style={{ marginTop: 10, display: "inline-flex" }}>
                         {(() => {
                           const att = attMap.get(focusBlock.courseCode)!;
-                          const safe = att.held === 0 || att.percent >= 75;
+                          const safe = att.held === 0 || att.percent >= goal;
                           return (
                             <span
                               className="status-chip nums"
@@ -467,7 +468,7 @@ export function TimetableScreen() {
                 <div style={{ display: "flex", flexDirection: "column" }}>
                   {dayBlocks.map((b, idx) => {
                     const att = attMap.get(b.courseCode);
-                    const safe = (att?.percent ?? 100) >= 75;
+                    const safe = (att?.percent ?? 100) >= goal;
                     const done = isToday && nowMin >= b.endMin;
                     const live = isToday && nowMin >= b.startMin && nowMin < b.endMin;
                     const first = idx === 0;
