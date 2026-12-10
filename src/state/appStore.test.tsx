@@ -219,3 +219,86 @@ describe("real-world failed-sync payload (portal HTTP 500)", () => {
     expect(toast?.detail).toContain("ShowStudentProfileNew");
   });
 });
+
+describe("partial sync (salvaged data + failed portal step)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  test("loads the data that synced and warns about the failed profile step", async () => {
+    const payload = makeExtensionExport();
+    payload.syncLog = [
+      {
+        endpoint: "POST /Academics/studentprofile.aspx/ShowStudentProfileNew",
+        statusCode: 500,
+        durationMs: 1420,
+        summary: "Extracted 0 attendance rows (after 3 attempts)",
+      },
+      {
+        endpoint: "GET /Academics/StudentMarksReport.aspx?scrid=15 (profile salvage)",
+        statusCode: 200,
+        durationMs: 210,
+        summary: "Backfilled 1 attendance rows & 4 profile fields",
+      },
+      {
+        endpoint: "POST /Examinations/studentexamtimetable.aspx/ShowStudentData",
+        statusCode: 401,
+        durationMs: 40,
+        summary: "Exam schedule unpublished (401 handled gracefully)",
+        expected: true,
+      },
+    ];
+    const { result } = setup();
+    expect(await importFile(result, makeJsonFile(payload))).toBe(true);
+
+    // Salvaged data must be fully readable by the screens:
+    expect(result.current.snapshot.attendance).toHaveLength(1);
+    expect(result.current.snapshot.attendance[0].percent).toBe(90);
+    expect(result.current.snapshot.timetable).toHaveLength(1);
+    expect(result.current.settings.snapshotId).toBe("live");
+
+    const toast = result.current.toasts.at(-1);
+    expect(toast?.tone).toBe("warning");
+    expect(toast?.title).toContain("gaps");
+    expect(toast?.detail).toContain("ShowStudentProfileNew");
+    expect(toast?.detail).toContain("500");
+    // The expected exam 401 must NOT be reported as a gap:
+    expect(toast?.detail).not.toContain("ShowStudentData");
+  });
+
+  test("a healthy full sync whose only 4xx is the unpublished-exam 401 stays a success", async () => {
+    const payload = makeExtensionExport();
+    payload.syncLog = [
+      {
+        endpoint: "POST /Academics/studentprofile.aspx/ShowStudentProfileNew",
+        statusCode: 200,
+        durationMs: 162,
+        summary: "Extracted 1 attendance rows & 0 grade semesters",
+      },
+      {
+        endpoint: "POST /Examinations/studentexamtimetable.aspx/ShowStudentData",
+        statusCode: 401,
+        durationMs: 42,
+        summary: "Exam schedule unpublished (401 handled gracefully)",
+      },
+    ];
+    const { result } = setup();
+    expect(await importFile(result, makeJsonFile(payload))).toBe(true);
+    const toast = result.current.toasts.at(-1);
+    expect(toast?.title).toContain("Live Campus Connect data loaded");
+    expect(toast?.tone).toBe("success");
+  });
+
+  test("attendance missing while other data synced warns about attendance", async () => {
+    const payload = makeExtensionExport();
+    payload.attendance = [];
+    const { result } = setup();
+    expect(await importFile(result, makeJsonFile(payload))).toBe(true);
+    expect(result.current.snapshot.timetable).toHaveLength(1); // other data still loads
+    const toast = result.current.toasts.at(-1);
+    expect(toast?.tone).toBe("warning");
+    expect(toast?.title).toContain("gaps");
+    expect(toast?.detail).toContain("attendance");
+  });
+});

@@ -367,3 +367,45 @@ test("buildSnapshotFromLivePayload safely coerces null fields so screens never c
   assert.equal(snap.gradeSemesters[0].sgpa.toFixed(2), "0.00");
   assert.equal(snap.timetable.length, 1);
 });
+
+test("salvageProfileFromPage backfills attendance/profile/grades from an alternate portal page", () => {
+  const emptyPrimary = {
+    profile: {},
+    attendance: [],
+    gradeSemesters: [],
+    backlogs: [],
+    outings: [],
+    internalMarksParsed: {},
+  };
+
+  // Marks-report style page: raw HTML without a PageMethod {"d": ...} wrapper
+  const alternatePageHtml = `
+    <h3>I Semester</h3>
+    <table>
+      <tr><td>Sl.No.</td><td>Course</td><td>Faculty</td><td>Held</td><td>Attend</td><td>%</td></tr>
+      <tr><td>1</td><td>2501CS11-Theory Of Computation</td><td>4017-DR. PHANI SRIDHAR ADDEPALLI</td><td>30</td><td>27</td><td>90.00</td></tr>
+    </table>`;
+
+  const { result, salvaged } = P.salvageProfileFromPage(alternatePageHtml, emptyPrimary);
+  assert.equal(result.attendance.length, 1);
+  assert.equal(result.attendance[0].code, "2501CS11");
+  assert.equal(result.attendance[0].percent, 90);
+  assert.ok(salvaged.attendance >= 1);
+  assert.ok(salvaged.total >= 1);
+
+  // A full PageMethod payload as the alternate source fills grades + profile too
+  const fromFull = P.salvageProfileFromPage(SAMPLE_PROFILE_JSON, emptyPrimary);
+  assert.equal(fromFull.result.gradeSemesters.length, 1);
+  assert.equal(fromFull.result.profile.rollNo, "24B11IT000");
+
+  // Existing good data is never overwritten by the alternate source
+  const primary = P.parseProfileHtml(SAMPLE_PROFILE_JSON);
+  const r2 = P.salvageProfileFromPage(alternatePageHtml, primary);
+  assert.equal(r2.result.attendance.length, primary.attendance.length);
+  assert.equal(r2.result.profile.rollNo, "24B11IT000");
+  assert.equal(r2.salvaged.attendance, 0);
+  assert.equal(
+    r2.salvaged.total,
+    r2.salvaged.attendance + r2.salvaged.gradeSemesters + r2.salvaged.profileFields + r2.salvaged.marks
+  );
+});

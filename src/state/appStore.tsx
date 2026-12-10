@@ -301,6 +301,20 @@ interface AppContextValue {
   clearLiveSyncPayload: () => void;
 }
 
+/**
+ * Sync steps whose non-2xx status is expected and healthy: the exam schedule
+ * endpoint answers 401 while the timetable is unpublished. Anything else
+ * (profile 500s, portal errors) marks the sync as partial.
+ */
+function isExpectedSyncStep(step: {
+  endpoint: string;
+  statusCode: number;
+  expected?: boolean;
+}): boolean {
+  if (step.expected) return true;
+  return step.statusCode === 401 && /studentexamtimetable/i.test(step.endpoint);
+}
+
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -553,11 +567,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           { tone: "warning" }
         );
       } else {
-        showToast(
-          "Live Campus Connect data loaded",
-          `${payload.profile?.rollNo || "AUS"} · ${payload.attendance.length} attendance rows synced`,
-          { tone: "success" }
+        const realFailedStep = (payload.syncLog ?? []).find(
+          (l) => l && l.statusCode >= 400 && !isExpectedSyncStep(l)
         );
+        if (realFailedStep || payload.attendance.length === 0) {
+          const gaps: string[] = [];
+          if (realFailedStep) {
+            gaps.push(
+              `${realFailedStep.endpoint.split("/").pop()} returned HTTP ${realFailedStep.statusCode}`
+            );
+          }
+          if (payload.attendance.length === 0) gaps.push("attendance rows missing");
+          showToast(
+            "Synced with gaps",
+            `${gaps.join(" · ")} — the rest of the data was loaded`,
+            { tone: "warning" }
+          );
+        } else {
+          showToast(
+            "Live Campus Connect data loaded",
+            `${payload.profile?.rollNo || "AUS"} · ${payload.attendance.length} attendance rows synced`,
+            { tone: "success" }
+          );
+        }
       }
     },
     [showToast, updateSettings]
