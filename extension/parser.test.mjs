@@ -174,3 +174,142 @@ test("assembleLiveSyncPayload produces valid schema 1 payload", () => {
   assert.equal(payload.courses[0].room, "Bill Gates, BG-204");
   assert.equal(payload.examScheduleBlocked401, true);
 });
+
+test("webBridge tags auto-pushes as non-explicit and clears chrome.storage.local on clear signal", async () => {
+  const { readFileSync } = await import("node:fs");
+  const vm = await import("node:vm");
+  const bridgeSrc = readFileSync(new URL("./webBridge.js", import.meta.url), "utf8");
+
+  const stored = {
+    adityaMateLivePayload: {
+      schema: 1,
+      syncedAt: "2026-12-10T10:00:00.000Z",
+      profile: { rollNo: "24A91A0401", name: "PERSON ALPHA" },
+      attendance: [{ code: "2501EC11", held: 20, attended: 18, percent: 90 }],
+    },
+  };
+  const posted = [];
+  const listeners = new Map();
+
+  const mockWindow = {
+    location: { href: "https://dommetipavan26-tech.github.io/aditya-campus-mate/", origin: "https://dommetipavan26-tech.github.io" },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    postMessage(data) {
+      posted.push(data);
+    },
+  };
+  mockWindow.window = mockWindow;
+
+  const mockDoc = {
+    title: "Aditya Mate · Campus Connect",
+    readyState: "complete",
+    addEventListener() {},
+    querySelector() {
+      return {};
+    },
+  };
+
+  const ctx = vm.createContext({
+    window: mockWindow,
+    document: mockDoc,
+    chrome: {
+      storage: {
+        local: {
+          get(keys, cb) {
+            const out = {};
+            for (const k of keys) out[k] = stored[k];
+            cb(out);
+          },
+          remove(keys) {
+            for (const k of keys) delete stored[k];
+          },
+        },
+        onChanged: { addListener() {} },
+      },
+      runtime: { onMessage: { addListener() {} } },
+    },
+  });
+
+  vm.runInContext(bridgeSrc, ctx);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].type, "ADITYA_MATE_LIVE_SYNC");
+  assert.equal(posted[0].source, "extension");
+  assert.equal(posted[0].explicit, false);
+
+  for (const fn of listeners.get("message") || []) {
+    fn({ source: mockWindow, data: { type: "ADITYA_MATE_CLEAR_EXTENSION_SYNC" } });
+  }
+  assert.equal(stored.adityaMateLivePayload, undefined);
+
+  posted.length = 0;
+  for (const fn of listeners.get("message") || []) {
+    fn({ source: mockWindow, data: { type: "ADITYA_MATE_READY" } });
+  }
+  assert.equal(posted.length, 0);
+});
+
+test("buildSnapshotFromLivePayload never leaks fallback student details into partial live payloads", async () => {
+  const esbuild = await import("esbuild");
+  const out = await esbuild.build({
+    entryPoints: [new URL("../src/data/liveSync.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    write: false,
+  });
+  const mod = { exports: {} };
+  const fn = new Function("exports", "require", "module", out.outputFiles[0].text);
+  fn(mod.exports, () => { throw new Error("unexpected require"); }, mod);
+
+  const partialBeta = {
+    schema: 1,
+    syncedAt: "2026-12-10T09:00:00.000Z",
+    portalUrl: "https://info.aec.edu.in/aus",
+    profile: { name: "PERSON BETA", rollNo: "24A91A0599" },
+    timetable: [],
+    attendance: [
+      { slNo: 1, key: "2501AI99", code: "2501AI99", abbr: "MLF", name: "Machine Learning Foundations", faculty: "PROF BETA", facultyId: "7099", held: 10, attended: 8, percent: 80, isLab: false, unposted: 0, upcomingRemaining: 20, history: [] },
+    ],
+    marksBySemester: {},
+    gradeSemesters: [],
+    examScheduleBlocked401: false,
+    exams: [],
+    hallTickets: [],
+    courses: [],
+    calendarRange: { start: "", end: "" },
+    calendarEvents: [],
+    backlogs: [],
+    outings: [],
+    syncLog: [],
+  };
+
+  const fakeFallback = {
+    profile: { name: "FIRST PERSON", rollNo: "25A91A0500", collegeEmail: "25a91a0500@adityauniversity.in", cgpa: 9.1 },
+    semesters: [{ id: "sem4", label: "Fallback IV Sem" }],
+    timetable: [{ day: "Mon", period: 1, abbr: "TOC", courseCode: "2501CS11", courseName: "Theory Of Computation", faculty: "FALLBACK", building: "RB", room: "RB-121", isLab: false }],
+    attendance: [],
+    marksBySemester: { sem4: [{ semesterId: "sem4", code: "2501CS11", abbr: "TOC", name: "Theory Of Computation", isLab: false, assessments: [] }] },
+    gradeSemesters: [{ semesterId: "sem1", semesterName: "Fallback I Sem", sgpa: 9, creditsEarned: 20, creditsRegistered: 20, passed: 5, failed: 0, courses: [] }],
+    hallTickets: [{ id: "ht1", programTitle: "Fallback", studentName: "FIRST PERSON", rollNo: "25A91A0500", branch: "IT", center: "AUS", available: true, papers: [] }],
+    courses: [{ code: "2501CS11", abbr: "TOC", name: "Theory Of Computation", credits: 3, faculty: "FALLBACK", room: "RB-121", regulation: "AUS25", units: [], lessonPlan: [] }],
+    calendarRange: { start: "2026-01-01", end: "2026-05-01" },
+    calendarEvents: [{ date: "2026-01-01", kind: "start", title: "Fallback Start" }],
+  };
+
+  const snap = mod.exports.buildSnapshotFromLivePayload(partialBeta, fakeFallback);
+  const json = JSON.stringify(snap);
+  assert.equal(snap.profile.rollNo, "24A91A0599");
+  assert.equal(snap.profile.collegeEmail, "");
+  assert.equal(snap.profile.cgpa, 0);
+  assert.equal(snap.timetable.length, 0);
+  assert.equal(snap.courses.length, 0);
+  assert.equal(snap.gradeSemesters.length, 0);
+  assert.equal(snap.hallTickets.length, 0);
+  assert.equal(snap.calendarEvents.length, 0);
+  assert.equal(json.includes("FIRST PERSON"), false);
+  assert.equal(json.includes("25A91A0500"), false);
+  assert.equal(json.includes("Theory Of Computation"), false);
+});
