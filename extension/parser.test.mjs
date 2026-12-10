@@ -189,6 +189,7 @@ test("webBridge tags auto-pushes as non-explicit and clears chrome.storage.local
     },
   };
   const posted = [];
+  const runtimeSent = [];
   const listeners = new Map();
 
   const mockWindow = {
@@ -229,7 +230,12 @@ test("webBridge tags auto-pushes as non-explicit and clears chrome.storage.local
         },
         onChanged: { addListener() {} },
       },
-      runtime: { onMessage: { addListener() {} } },
+      runtime: {
+        onMessage: { addListener() {} },
+        sendMessage(m) {
+          runtimeSent.push(m);
+        },
+      },
     },
   });
 
@@ -246,9 +252,14 @@ test("webBridge tags auto-pushes as non-explicit and clears chrome.storage.local
 
   posted.length = 0;
   for (const fn of listeners.get("message") || []) {
-    fn({ source: mockWindow, data: { type: "ADITYA_MATE_READY" } });
+    fn({ source: mockWindow, data: { type: "ADITYA_MATE_READY", maxAgeH: 6 } });
   }
   assert.equal(posted.length, 0);
+  // READY forwards the staleness threshold to the background for auto re-sync
+  // (this is what refreshes a 2-day-old payload when the site re-opens):
+  assert.ok(
+    runtimeSent.some((m) => m.type === "ADITYA_MATE_REFRESH_IF_STALE" && m.maxAgeH === 6)
+  );
 });
 
 test("buildSnapshotFromLivePayload never leaks fallback student details into partial live payloads", async () => {

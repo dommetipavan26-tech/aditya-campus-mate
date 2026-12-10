@@ -809,7 +809,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
     window.addEventListener("message", onWindowMessage);
-    window.postMessage({ type: "ADITYA_MATE_READY" }, "*");
+    // Tell the extension how old synced data may get before it should
+    // auto re-sync in the background (pageMaxAgeH from Settings).
+    window.postMessage(
+      { type: "ADITYA_MATE_READY", maxAgeH: settingsRef.current.tunables.pageMaxAgeH },
+      "*"
+    );
     return () => window.removeEventListener("message", onWindowMessage);
   }, [applyLiveSyncPayload, updateSettings]);
 
