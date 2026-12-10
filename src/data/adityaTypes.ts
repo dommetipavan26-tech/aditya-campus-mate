@@ -177,6 +177,8 @@ export interface StudentProfileData {
   cgpa: number;
   creditsEarned: number;
   totalCreditsRegistered: number;
+  /** Portal bio-data photo, embedded by the sync as a base64 data URL. */
+  photoDataUrl?: string;
 }
 
 export interface ChangeEntry {

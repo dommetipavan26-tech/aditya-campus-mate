@@ -73,6 +73,34 @@
     return { res: last, attempts: 3 };
   }
 
+  /**
+   * Fetch the bio-data photo with the authenticated session and embed it as a
+   * data URL, so the web app can show the portal picture without ever calling
+   * the portal again (the site must work fully offline from the .json alone).
+   */
+  async function fetchPhotoDataUrl(src) {
+    try {
+      const abs = new URL(src, `${portalOrigin}${basePrefix}`).toString();
+      if (!abs.startsWith(portalOrigin)) return null; // never leave the portal origin
+      const t0 = performance.now();
+      const res = await fetch(abs, { credentials: "include" });
+      const durationMs = Math.round(performance.now() - t0);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob.type.startsWith("image/") || blob.size === 0 || blob.size > 1_500_000) return null;
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      if (typeof dataUrl !== "string" || dataUrl.length < 32) return null;
+      return { dataUrl, durationMs, path: new URL(abs).pathname };
+    } catch {
+      return null;
+    }
+  }
+
   async function collectLiveCampusConnectData(onProgress) {
     const P = parser();
     if (!P) throw new Error("AdityaMateParser not loaded");
@@ -163,6 +191,25 @@
           summary:
             `Backfilled ${salvage.salvaged.attendance} attendance rows & ` +
             `${salvage.salvaged.profileFields} profile fields`,
+        });
+      }
+    }
+
+    // 2b. Bio photo → embed as a data URL (reg-no, name and photo all live in
+    //     the payload so the .json alone reproduces the portal's bio-data).
+    if (profileResult.profilePhotoSrc) {
+      step("2/7 Embedding profile photo...");
+      const photo = await fetchPhotoDataUrl(profileResult.profilePhotoSrc);
+      if (photo) {
+        profileResult = {
+          ...profileResult,
+          profile: { ...profileResult.profile, photoDataUrl: photo.dataUrl },
+        };
+        syncLog.push({
+          endpoint: `GET ${photo.path} (bio photo)`,
+          statusCode: 200,
+          durationMs: photo.durationMs,
+          summary: `Embedded profile photo as data URL (${Math.max(1, Math.round((photo.dataUrl.length * 3) / 4 / 1024))} KB)`,
         });
       }
     }

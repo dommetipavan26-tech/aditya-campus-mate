@@ -271,6 +271,7 @@
     const backlogs = [];
     const outings = [];
     const internalMarksParsed = {};
+    let profilePhotoSrc = "";
 
     let semCounter = 1;
 
@@ -457,6 +458,17 @@
       }
 
       // 5. BIO-DATA Key/Value extraction with strict allowlist & denylist
+      // Bio photo lives in a rowspan <img> cell — capture its src so the sync
+      // layer can embed it; logo/icon/spacer graphics are not the student.
+      if (!profilePhotoSrc) {
+        const imgMatch = tbl.raw.match(/<img\b[^>]*\ssrc\s*=\s*["']([^"']+)["']/i);
+        if (imgMatch) {
+          const src = decodeEntities(imgMatch[1]).trim();
+          if (src && !/logo|icon|spacer|arrow|favicon|blank|transparent|loading/i.test(src)) {
+            profilePhotoSrc = src;
+          }
+        }
+      }
       // Scan dynamically so rowspan photo cells or spacer columns never misalign pairs
       for (const row of rows) {
         if (row.length === 1) {
@@ -533,7 +545,7 @@
       }
     }
 
-    return { profile, attendance, gradeSemesters, internalMarksParsed, backlogs, outings };
+    return { profile, attendance, gradeSemesters, internalMarksParsed, backlogs, outings, profilePhotoSrc };
   }
 
   function parseInternalMarksMatrixRows(rows, semesterId) {
@@ -883,6 +895,7 @@
         base.internalMarksParsed && typeof base.internalMarksParsed === "object"
           ? { ...base.internalMarksParsed }
           : {},
+      profilePhotoSrc: typeof base.profilePhotoSrc === "string" ? base.profilePhotoSrc : "",
     };
     const salvaged = { attendance: 0, gradeSemesters: 0, profileFields: 0, marks: 0, total: 0 };
 
@@ -890,6 +903,10 @@
     if (!html) return { result: merged, salvaged };
 
     const fb = parseProfileHtml(html);
+
+    if (!merged.profilePhotoSrc && typeof fb.profilePhotoSrc === "string" && fb.profilePhotoSrc) {
+      merged.profilePhotoSrc = fb.profilePhotoSrc;
+    }
 
     if (merged.attendance.length === 0 && fb.attendance.length > 0) {
       merged.attendance = fb.attendance;

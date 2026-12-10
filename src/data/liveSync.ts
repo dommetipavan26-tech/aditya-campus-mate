@@ -98,6 +98,7 @@ export function buildSnapshotFromLivePayload(
     apaarId: asStr(rawProf.apaarId),
     collegeEmail: asStr(rawProf.collegeEmail),
     joiningDate: asStr(rawProf.joiningDate),
+    photoDataUrl: asStr(rawProf.photoDataUrl),
     cgpa: asNum(rawProf.cgpa, 0),
     creditsEarned: asNum(rawProf.creditsEarned, 0),
     totalCreditsRegistered: asNum(rawProf.totalCreditsRegistered, 0),

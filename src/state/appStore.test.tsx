@@ -323,6 +323,8 @@ describe("per-tester isolation (static demo until each tester imports their own 
     // Screens render the shipped static fixture — not anyone's sync:
     expect(result.current.snapshot.profile.rollNo).toBe("25DEMO0001");
     expect(result.current.snapshot.attendance.length).toBeGreaterThan(0);
+    // No portal photo in demo mode — the Profile screen falls back to initials:
+    expect(result.current.snapshot.profile.photoDataUrl).toBeFalsy();
   });
 
   test("tester-1's import shows tester-1's data in their own browser", async () => {
@@ -403,5 +405,44 @@ describe("per-tester isolation (static demo until each tester imports their own 
     expect(result.current.settings.snapshotId).toBe("midsem");
     expect(result.current.snapshot.profile.rollNo).toBe("25DEMO0001");
     expect(localStorage.getItem("aditya_mate_live_payload_v1")).toBeNull();
+  });
+});
+
+describe("portal bio-data completeness (reg no, name, photo)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  test("keeps the portal bio photo (data URL) on the live profile snapshot", async () => {
+    const photo = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+    const payload = makeExtensionExport();
+    payload.profile = { ...payload.profile, photoDataUrl: photo };
+    const { result } = setup();
+    expect(await importFile(result, makeJsonFile(payload))).toBe(true);
+    expect(result.current.snapshot.profile.photoDataUrl).toBe(photo);
+    expect(result.current.snapshot.profile.rollNo).toBe("24A91A0401");
+  });
+
+  test("the raw bio fields (reg no, name, admission, email) survive the import untouched", async () => {
+    const payload = makeExtensionExport();
+    payload.profile = {
+      name: "TEST STUDENT",
+      rollNo: "24A91A0401",
+      admissionNo: "AD-778899",
+      regulation: "R23",
+      batch: "2024-2028",
+      collegeEmail: "24a91a0401@adityauniversity.in",
+      cgpa: 8.4,
+    };
+    const { result } = setup();
+    expect(await importFile(result, makeJsonFile(payload))).toBe(true);
+    const p = result.current.snapshot.profile;
+    expect(p.rollNo).toBe("24A91A0401");
+    expect(p.name).toBe("TEST STUDENT");
+    expect(p.admissionNo).toBe("AD-778899");
+    expect(p.regulation).toBe("R23");
+    expect(p.batch).toBe("2024-2028");
+    expect(p.collegeEmail).toBe("24a91a0401@adityauniversity.in");
   });
 });

@@ -332,6 +332,19 @@ test("parseProfileHtml handles rowspan photo cell in BIO-DATA without shifting k
   assert.equal(res.profile.branch, "CSE");
   assert.equal(res.profile.collegeEmail, "beta@adityauniversity.in");
   assert.equal(JSON.stringify(res).includes("999988887777"), false);
+  // The photo cell is captured for the sync layer to embed:
+  assert.equal(res.profilePhotoSrc, "photo.jpg");
+});
+
+test("parseProfileHtml ignores logo/icon images when looking for the bio photo", () => {
+  const html = JSON.stringify({
+    d: `<div><h3>BIO-DATA</h3><table>
+      <tr><td><img src="/aus/images/college-logo.png" /></td><td>RollNo</td><td>24A91A0600</td><td>Name</td><td>PERSON GAMMA</td></tr>
+    </table></div>`,
+  });
+  const res = P.parseProfileHtml(html);
+  assert.equal(res.profile.rollNo, "24A91A0600");
+  assert.equal(res.profilePhotoSrc, "");
 });
 
 test("buildSnapshotFromLivePayload safely coerces null fields so screens never crash blank", async () => {
@@ -404,6 +417,13 @@ test("salvageProfileFromPage backfills attendance/profile/grades from an alterna
   assert.equal(r2.result.attendance.length, primary.attendance.length);
   assert.equal(r2.result.profile.rollNo, "24B11IT000");
   assert.equal(r2.salvaged.attendance, 0);
+
+  // The bio photo src survives a salvage merge from either side
+  const photoPage = JSON.stringify({
+    d: `<table><tr><td rowspan="2"><img src="photo2.jpg" /></td><td>RollNo</td><td>X1</td><td>Name</td><td>NN</td></tr></table>`,
+  });
+  assert.equal(P.salvageProfileFromPage(photoPage, emptyPrimary).result.profilePhotoSrc, "photo2.jpg");
+  assert.equal(P.salvageProfileFromPage(alternatePageHtml, primary).result.profilePhotoSrc, "");
   assert.equal(
     r2.salvaged.total,
     r2.salvaged.attendance + r2.salvaged.gradeSemesters + r2.salvaged.profileFields + r2.salvaged.marks
