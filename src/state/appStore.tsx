@@ -13,8 +13,11 @@ import {
 } from "../design/designSystem";
 import { DAY1_LIVE_MIRROR_SNAPSHOT, MIDSEM_TEST_SNAPSHOT } from "../data/adityaDemoData";
 import { AdityaPortalSnapshot, AttendanceCourse, ChangeEntry, FlowLogEntry } from "../data/adityaTypes";
+import { parseCampusConnectAttendanceFromHtml } from "../data/adityaAnalytics";
 import {
   buildSnapshotFromLivePayload,
+  decodeFileText,
+  describeLivePayloadIssue,
   isValidLivePayload,
   LiveSyncPayload,
 } from "../data/liveSync";
@@ -576,27 +579,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
+  const applyParsedAttendanceRows = useCallback(
+    (
+      parsedRows: { course: string; faculty: string; held: number; attended: number; percent: number }[],
+      sourceFormat: string
+    ): boolean => {
+      const updated = snapshot.attendance.map((orig) => {
+        const match = parsedRows.find(
+          (r) =>
+            r.course.toLowerCase().includes(orig.code.toLowerCase()) ||
+            r.course.toLowerCase().includes(orig.name.toLowerCase())
+        );
+        if (!match) return orig;
+        return { ...orig, held: match.held, attended: match.attended, percent: match.percent };
+      });
+      const matched = updated.filter((row, i) => row !== snapshot.attendance[i]).length;
+      if (matched === 0) return false;
+      setOverrideAttendance(updated);
+      addFlowLog({
+        endpoint: `FILE /import (${sourceFormat})`,
+        source: "TestingSandbox",
+        statusCode: 200,
+        durationMs: 0,
+        summary: `Parsed ${parsedRows.length} attendance rows from imported file`,
+      });
+      showToast(
+        "Attendance file imported",
+        `${matched} of ${snapshot.attendance.length} courses updated · ${sourceFormat}`,
+        { tone: "success" }
+      );
+      return true;
+    },
+    [snapshot.attendance, addFlowLog, showToast]
+  );
+
   const importLiveSyncFile = useCallback(
     async (file: File, options?: { sessionOnly?: boolean }): Promise<boolean> => {
+      let text: string;
       try {
-        const text = await file.text();
-        const parsedJson: unknown = JSON.parse(text.replace(/^\uFEFF/, "").trim());
-        if (isValidLivePayload(parsedJson)) {
-          applyLiveSyncPayload(parsedJson, "file", options);
-          return true;
-        }
-        showToast("Invalid sync file", "Expected schema: 1 JSON exported from Aditya Mate Extension", {
-          tone: "danger",
-        });
-        return false;
+        text = (await decodeFileText(file)).replace(/^\uFEFF/, "").trim();
       } catch {
-        showToast("Could not read file", "Ensure it is a valid .adityamate.json snapshot", {
-          tone: "danger",
-        });
+        showToast("Could not read file", "The file could not be decoded as text", { tone: "danger" });
         return false;
       }
+
+      // 1) Full schema: 1 live-sync export (.adityamate.json)
+      let parsedJson: unknown = null;
+      let parsedOk = false;
+      try {
+        parsedJson = JSON.parse(text);
+        parsedOk = true;
+      } catch {
+        parsedOk = false;
+      }
+
+      const fallbackToAttendanceRows = (): boolean => {
+        const { parsedRows, sourceFormat } = parseCampusConnectAttendanceFromHtml(text);
+        if (parsedRows.length === 0) return false;
+        if (applyParsedAttendanceRows(parsedRows, sourceFormat)) return true;
+        showToast(
+          "No matching courses",
+          `Found ${parsedRows.length} attendance rows, but none matched this snapshot's courses`,
+          { tone: "danger" }
+        );
+        return true;
+      };
+
+      if (parsedOk) {
+        const issue = describeLivePayloadIssue(parsedJson);
+        if (!issue) {
+          applyLiveSyncPayload(parsedJson as LiveSyncPayload, "file", options);
+          return true;
+        }
+        // 2) Raw Campus Connect dump ({"d": "<table>…"}) → attendance rows
+        if (fallbackToAttendanceRows()) return true;
+        showToast("Invalid sync file", issue, { tone: "danger" });
+        return false;
+      }
+
+      // 3) Not JSON at all — maybe a raw HTML table file
+      if (fallbackToAttendanceRows()) return true;
+      showToast(
+        "Could not read file",
+        "Not a schema: 1 .adityamate.json export, raw portal JSON, or attendance table HTML",
+        { tone: "danger" }
+      );
+      return false;
     },
-    [applyLiveSyncPayload, showToast]
+    [applyLiveSyncPayload, applyParsedAttendanceRows, showToast]
   );
 
   const clearLiveSyncPayload = useCallback(() => {

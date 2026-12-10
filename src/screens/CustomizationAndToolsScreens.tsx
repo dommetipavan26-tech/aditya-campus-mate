@@ -31,7 +31,7 @@ import {
   THEME_PALETTES,
 } from "../design/designSystem";
 import { parseCampusConnectAttendanceFromHtml } from "../data/adityaAnalytics";
-import { isValidLivePayload } from "../data/liveSync";
+import { describeLivePayloadIssue, LiveSyncPayload } from "../data/liveSync";
 import {
   DEFAULT_NAV_TABS,
   NAV_TABS_MAX,
@@ -1152,18 +1152,17 @@ export function SandboxScreen() {
 
   const handleParse = () => {
     const trimmed = rawInput.trim();
+    let payloadIssue: string | null = null;
     if (trimmed.startsWith("{")) {
       try {
         const parsedJson: unknown = JSON.parse(trimmed);
-        if (isValidLivePayload(parsedJson)) {
-          applyLiveSyncPayload(parsedJson, "paste", { sessionOnly: liveSessionOnly });
+        payloadIssue = describeLivePayloadIssue(parsedJson);
+        if (!payloadIssue) {
+          applyLiveSyncPayload(parsedJson as LiveSyncPayload, "paste", { sessionOnly: liveSessionOnly });
           pushScreen("timetable");
           return;
         }
-        showToast("Invalid live sync JSON", "Expecting schema: 1 payload from the Aditya Mate Chrome extension", {
-          tone: "danger",
-        });
-        return;
+        // Not a full payload — fall through: it may be a raw portal dump ({"d":"<table>…"})
       } catch {
         // Not valid JSON; fall through to HTML / PageMethod parser
       }
@@ -1171,9 +1170,11 @@ export function SandboxScreen() {
 
     const { parsedRows, sourceFormat } = parseCampusConnectAttendanceFromHtml(rawInput);
     if (parsedRows.length === 0) {
-      showToast("No live JSON or attendance rows matched", "Paste extension Live Sync JSON or 6-column HTML", {
-        tone: "danger",
-      });
+      showToast(
+        payloadIssue ? "Invalid live sync JSON" : "No live JSON or attendance rows matched",
+        payloadIssue ?? "Paste extension Live Sync JSON or 6-column HTML",
+        { tone: "danger" }
+      );
       return;
     }
 
