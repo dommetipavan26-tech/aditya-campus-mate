@@ -321,7 +321,20 @@ export function ProfileScreen() {
               <HeroWatermark />
               <div style={{ display: "flex", alignItems: "center", gap: 14, position: "relative", zIndex: 1 }}>
                 <ScallopedBadge shape="cookie9" size={64} fill="var(--accent)" color="var(--bg)">
-                  <span style={{ fontSize: 20, fontWeight: 800 }}>{initials || "AU"}</span>
+                  {p.photoDataUrl ? (
+                    <img
+                      src={p.photoDataUrl}
+                      alt={`${p.name || "Student"} — portal photo`}
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        borderRadius: "50%",
+                      }}
+                    />
+                  ) : (
+                    <span style={{ fontSize: 20, fontWeight: 800 }}>{initials || "AU"}</span>
+                  )}
                 </ScallopedBadge>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 17, color: "var(--fg)" }}>{p.name}</div>

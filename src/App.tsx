@@ -57,7 +57,12 @@ function TestingWorkbenchRibbon() {
   return (
     <div className="test-ribbon no-print">
       <div className="test-ribbon-group">
-        <span className="hide-on-mobile" style={{ fontWeight: 800, fontSize: 13 }}>Aditya Mate · Testing Preview</span>
+        <span className="hide-on-mobile" style={{ fontWeight: 800, fontSize: 13 }}>
+          Aditya Mate · Testing Preview ·{" "}
+          {livePayload && settings.snapshotId === "live"
+            ? `Live data · ${livePayload.profile?.rollNo || "AUS"}`
+            : "Demo data (static)"}
+        </span>
         <button
           className={`test-pill-btn ${settings.snapshotId === "midsem" ? "active" : ""}`}
           onClick={() => updateSettings({ snapshotId: "midsem" })}

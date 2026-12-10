@@ -13,8 +13,24 @@
   const basePrefix = baseMatch ? `/${baseMatch[1]}/` : "/aus/";
   const portalOrigin = window.location.origin;
 
+  const PROFILE_URL = `${portalOrigin}${basePrefix}Academics/studentprofile.aspx/ShowStudentProfileNew`;
+  const PROFILE_PAGE_URL = `${portalOrigin}${basePrefix}Academics/studentprofile.aspx`;
+  const TIMETABLE_URL = `${portalOrigin}${basePrefix}Academics/studenttimetableoption.aspx`;
+  const MARKS_URL = `${portalOrigin}${basePrefix}Academics/StudentMarksReport.aspx?scrid=15`;
+  const REG_URL = `${portalOrigin}${basePrefix}academics/studentcourseregistration.aspx?scrid=255`;
+  const SYLLABUS_URL = `${portalOrigin}${basePrefix}academics/syllabusdownload.aspx?scrid=36`;
+  const CALENDAR_URL = `${portalOrigin}${basePrefix}Academics/AcademicCalenderReport.aspx?scrid=1`;
+  const HALLTICKET_URL = `${portalOrigin}${basePrefix}examinations/studenthallticket.aspx?scrid=30`;
+  const EXAM_URL = `${portalOrigin}${basePrefix}Examinations/studentexamtimetable.aspx/ShowStudentData`;
+
   function parser() {
     return window.AdityaMateParser;
+  }
+
+  function sessionExpiredError() {
+    return new Error(
+      "Campus Connect session expired. Please sign in again on info.aec.edu.in/aus/default.aspx."
+    );
   }
 
   async function timedFetch(url, options) {
@@ -28,6 +44,63 @@
     return { statusCode: res.status, ok: res.ok, durationMs, text, looksLoggedOut };
   }
 
+  /**
+   * The profile AJAX endpoint occasionally returns transient 500s (app-pool
+   * recycles, session races). Retry up to 3 attempts with backoff before
+   * giving up so a hiccup does not cost the whole sync its student data.
+   * statusCode 0 means every attempt failed at the network layer.
+   */
+  async function fetchProfileWithRetry(onProgress) {
+    const backoffMs = [500, 1200];
+    let last = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (attempt > 1 && typeof onProgress === "function") {
+        onProgress(`1/7 Retrying profile (${attempt}/3)...`);
+      }
+      try {
+        last = await timedFetch(PROFILE_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: "{}",
+        });
+      } catch {
+        last = { statusCode: 0, ok: false, durationMs: 0, text: "", looksLoggedOut: false };
+      }
+      // 2xx/3xx/4xx are final answers — only 5xx and network errors are retried.
+      if (last.statusCode > 0 && last.statusCode < 500) return { res: last, attempts: attempt };
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, backoffMs[attempt - 1]));
+    }
+    return { res: last, attempts: 3 };
+  }
+
+  /**
+   * Fetch the bio-data photo with the authenticated session and embed it as a
+   * data URL, so the web app can show the portal picture without ever calling
+   * the portal again (the site must work fully offline from the .json alone).
+   */
+  async function fetchPhotoDataUrl(src) {
+    try {
+      const abs = new URL(src, `${portalOrigin}${basePrefix}`).toString();
+      if (!abs.startsWith(portalOrigin)) return null; // never leave the portal origin
+      const t0 = performance.now();
+      const res = await fetch(abs, { credentials: "include" });
+      const durationMs = Math.round(performance.now() - t0);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob.type.startsWith("image/") || blob.size === 0 || blob.size > 1_500_000) return null;
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      if (typeof dataUrl !== "string" || dataUrl.length < 32) return null;
+      return { dataUrl, durationMs, path: new URL(abs).pathname };
+    } catch {
+      return null;
+    }
+  }
+
   async function collectLiveCampusConnectData(onProgress) {
     const P = parser();
     if (!P) throw new Error("AdityaMateParser not loaded");
@@ -37,40 +110,62 @@
       if (typeof onProgress === "function") onProgress(msg);
     };
 
-    // 1. Master Profile + Attendance + Past Grades + Backlogs (ShowStudentProfileNew)
-    step("1/7 Reading Profile & Attendance...");
-    const profileRes = await timedFetch(`${portalOrigin}${basePrefix}Academics/studentprofile.aspx/ShowStudentProfileNew`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: "{}",
-    });
-    if (profileRes.looksLoggedOut || profileRes.statusCode === 401) {
-      throw new Error("Campus Connect session expired. Please sign in again on info.aec.edu.in/aus/default.aspx.");
+    // 1. Session probe (timetable page — reused in step 3) + Master Profile.
+    //    Probing first fails fast with a clear "sign in again" message instead
+    //    of letting a logged-out session masquerade as an empty export.
+    step("1/7 Checking session & profile...");
+    const probeRes = await timedFetch(TIMETABLE_URL);
+    if (probeRes.looksLoggedOut || probeRes.statusCode === 401) throw sessionExpiredError();
+
+    const { res: profileRes, attempts } = await fetchProfileWithRetry(step);
+    if (profileRes.looksLoggedOut || profileRes.statusCode === 401) throw sessionExpiredError();
+    if (!profileRes.statusCode) {
+      throw new Error("Network error while reading your profile. Check your connection and retry.");
     }
-    const profileResult = P.parseProfileHtml(profileRes.text);
+    let profileResult = P.parseProfileHtml(profileRes.text);
     syncLog.push({
       endpoint: "POST /Academics/studentprofile.aspx/ShowStudentProfileNew",
       statusCode: profileRes.statusCode,
       durationMs: profileRes.durationMs,
-      summary: `Extracted ${profileResult.attendance.length} attendance rows & ${profileResult.gradeSemesters.length} grade semesters`,
+      summary:
+        `Extracted ${profileResult.attendance.length} attendance rows & ` +
+        `${profileResult.gradeSemesters.length} grade semesters` +
+        (attempts > 1 ? ` (after ${attempts} attempts)` : ""),
     });
 
-    // 2. Timetable Grid & Legend
-    step("2/7 Reading Weekly Timetable...");
-    const ttRes = await timedFetch(`${portalOrigin}${basePrefix}Academics/studenttimetableoption.aspx`);
-    const timetableResult = ttRes.ok && !ttRes.looksLoggedOut
-      ? P.parseTimetableHtml(ttRes.text, profileResult.attendance)
-      : { slots: [], legendMap: {} };
-    syncLog.push({
-      endpoint: "GET /Academics/studenttimetableoption.aspx",
-      statusCode: ttRes.statusCode,
-      durationMs: ttRes.durationMs,
-      summary: `Mapped ${timetableResult.slots.length} weekly slots`,
-    });
+    // Fallback A: the AJAX endpoint 500'd (or came back empty) → try loading
+    // the profile page itself, which may render the same tables server-side.
+    if (
+      profileRes.statusCode >= 500 ||
+      (profileResult.attendance.length === 0 && profileResult.gradeSemesters.length === 0)
+    ) {
+      step("1/7 Trying profile page fallback...");
+      try {
+        const pageRes = await timedFetch(PROFILE_PAGE_URL);
+        if (pageRes.ok && !pageRes.looksLoggedOut) {
+          const salvage = P.salvageProfileFromPage(pageRes.text, profileResult);
+          if (salvage.salvaged.total > 0) {
+            profileResult = salvage.result;
+            syncLog.push({
+              endpoint: "GET /Academics/studentprofile.aspx (profile fallback)",
+              statusCode: pageRes.statusCode,
+              durationMs: pageRes.durationMs,
+              summary:
+                `Backfilled ${salvage.salvaged.attendance} attendance rows, ` +
+                `${salvage.salvaged.gradeSemesters} grade semesters, ` +
+                `${salvage.salvaged.profileFields} profile fields`,
+            });
+          }
+        }
+      } catch {
+        // Best-effort fallback — the final guard decides if the sync is empty.
+      }
+    }
 
-    // 3. Detailed Marks Report
-    step("3/7 Reading Internal & Past Marks...");
-    const marksRes = await timedFetch(`${portalOrigin}${basePrefix}Academics/StudentMarksReport.aspx?scrid=15`);
+    // 2. Detailed Marks Report — also the last-resort source for the profile
+    //    tables when both profile endpoints failed.
+    step("2/7 Reading marks & grades...");
+    const marksRes = await timedFetch(MARKS_URL);
     const marksResult = marksRes.ok && !marksRes.looksLoggedOut
       ? P.parseMarksReportHtml(marksRes.text)
       : { gradeSemesters: [], marksBySemester: {} };
@@ -81,9 +176,60 @@
       summary: `Parsed ${Object.keys(marksResult.marksBySemester).length} marks semester groups`,
     });
 
-    // 4. Course Registration + Syllabus PDF Links + Lesson Plan
-    step("4/7 Reading Courses & Syllabus Links...");
-    const regRes = await timedFetch(`${portalOrigin}${basePrefix}academics/studentcourseregistration.aspx?scrid=255`);
+    if (
+      (profileResult.attendance.length === 0 || Object.keys(profileResult.profile).length === 0) &&
+      marksRes.ok &&
+      !marksRes.looksLoggedOut
+    ) {
+      const salvage = P.salvageProfileFromPage(marksRes.text, profileResult);
+      if (salvage.salvaged.total > 0) {
+        profileResult = salvage.result;
+        syncLog.push({
+          endpoint: "GET /Academics/StudentMarksReport.aspx (profile salvage)",
+          statusCode: marksRes.statusCode,
+          durationMs: marksRes.durationMs,
+          summary:
+            `Backfilled ${salvage.salvaged.attendance} attendance rows & ` +
+            `${salvage.salvaged.profileFields} profile fields`,
+        });
+      }
+    }
+
+    // 2b. Bio photo → embed as a data URL (reg-no, name and photo all live in
+    //     the payload so the .json alone reproduces the portal's bio-data).
+    if (profileResult.profilePhotoSrc) {
+      step("2/7 Embedding profile photo...");
+      const photo = await fetchPhotoDataUrl(profileResult.profilePhotoSrc);
+      if (photo) {
+        profileResult = {
+          ...profileResult,
+          profile: { ...profileResult.profile, photoDataUrl: photo.dataUrl },
+        };
+        syncLog.push({
+          endpoint: `GET ${photo.path} (bio photo)`,
+          statusCode: 200,
+          durationMs: photo.durationMs,
+          summary: `Embedded profile photo as data URL (${Math.max(1, Math.round((photo.dataUrl.length * 3) / 4 / 1024))} KB)`,
+        });
+      }
+    }
+
+    // 3. Timetable Grid & Legend — parsed with the final (possibly salvaged)
+    //    attendance list so slots pick up course codes and faculty names.
+    step("3/7 Reading weekly timetable...");
+    const timetableResult = probeRes.ok && !probeRes.looksLoggedOut
+      ? P.parseTimetableHtml(probeRes.text, profileResult.attendance)
+      : { slots: [], legendMap: {} };
+    syncLog.push({
+      endpoint: "GET /Academics/studenttimetableoption.aspx",
+      statusCode: probeRes.statusCode,
+      durationMs: probeRes.durationMs,
+      summary: `Mapped ${timetableResult.slots.length} weekly slots`,
+    });
+
+    // 4. Course Registration + Syllabus PDF Links
+    step("4/7 Reading courses & syllabus links...");
+    const regRes = await timedFetch(REG_URL);
     const registeredCourses = regRes.ok && !regRes.looksLoggedOut ? P.parseCourseRegistrationHtml(regRes.text) : [];
     syncLog.push({
       endpoint: "GET /academics/studentcourseregistration.aspx?scrid=255",
@@ -92,8 +238,10 @@
       summary: `${registeredCourses.length} registered courses`,
     });
 
-    const sylRes = await timedFetch(`${portalOrigin}${basePrefix}academics/syllabusdownload.aspx?scrid=36`);
-    const syllabusLinks = sylRes.ok && !sylRes.looksLoggedOut ? P.parseSyllabusHtml(sylRes.text, `${portalOrigin}${basePrefix}academics/`) : [];
+    const sylRes = await timedFetch(SYLLABUS_URL);
+    const syllabusLinks = sylRes.ok && !sylRes.looksLoggedOut
+      ? P.parseSyllabusHtml(sylRes.text, `${portalOrigin}${basePrefix}academics/`)
+      : [];
     syncLog.push({
       endpoint: "GET /academics/syllabusdownload.aspx?scrid=36",
       statusCode: sylRes.statusCode,
@@ -102,8 +250,8 @@
     });
 
     // 5. Academic Calendar
-    step("5/7 Reading Academic Calendar...");
-    const calRes = await timedFetch(`${portalOrigin}${basePrefix}Academics/AcademicCalenderReport.aspx?scrid=1`);
+    step("5/7 Reading academic calendar...");
+    const calRes = await timedFetch(CALENDAR_URL);
     const calendarResult = calRes.ok && !calRes.looksLoggedOut
       ? P.parseCalendarHtml(calRes.text)
       : { calendarRange: { start: "", end: "" }, calendarEvents: [] };
@@ -115,9 +263,11 @@
     });
 
     // 6. Hall Tickets
-    step("6/7 Checking Hall Tickets...");
-    const htRes = await timedFetch(`${portalOrigin}${basePrefix}examinations/studenthallticket.aspx?scrid=30`);
-    const hallTickets = htRes.ok && !htRes.looksLoggedOut ? P.parseHallTicketHtml(htRes.text, profileResult.profile) : [];
+    step("6/7 Checking hall tickets...");
+    const htRes = await timedFetch(HALLTICKET_URL);
+    const hallTickets = htRes.ok && !htRes.looksLoggedOut
+      ? P.parseHallTicketHtml(htRes.text, profileResult.profile)
+      : [];
     syncLog.push({
       endpoint: "GET /examinations/studenthallticket.aspx?scrid=30",
       statusCode: htRes.statusCode,
@@ -126,8 +276,8 @@
     });
 
     // 7. Exam Timetable (may return 401 when unpublished — handled cleanly)
-    step("7/7 Checking Exam Schedule...");
-    const exRes = await timedFetch(`${portalOrigin}${basePrefix}Examinations/studentexamtimetable.aspx/ShowStudentData`, {
+    step("7/7 Checking exam schedule...");
+    const exRes = await timedFetch(EXAM_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: "{}",
@@ -140,7 +290,28 @@
       summary: examResult.examScheduleBlocked401
         ? "Exam schedule unpublished (401 handled gracefully)"
         : `${examResult.exams.length} exam papers`,
+      // A 401 here means "not published yet", not a broken sync — the web app
+      // uses this flag to keep a full sync from being reported as partial.
+      ...(examResult.examScheduleBlocked401 ? { expected: true } : {}),
     });
+
+    const hasAnyData =
+      profileResult.attendance.length > 0 ||
+      timetableResult.slots.length > 0 ||
+      registeredCourses.length > 0 ||
+      marksResult.gradeSemesters.length > 0 ||
+      Object.keys(marksResult.marksBySemester).length > 0;
+
+    // Never export a payload with zero student data — fail loudly instead of
+    // writing an empty .adityamate.json that the web app can only warn about.
+    if (!hasAnyData) {
+      const failedStep = syncLog.find((l) => l.statusCode >= 500);
+      throw new Error(
+        failedStep
+          ? `Sync produced no data (${failedStep.endpoint.split("/").pop()} → HTTP ${failedStep.statusCode}). Please retry later.`
+          : "Campus Connect returned no student data. Please sign in again on info.aec.edu.in/aus/default.aspx and re-sync."
+      );
+    }
 
     return P.assembleLiveSyncPayload({
       syncedAt: new Date().toISOString(),

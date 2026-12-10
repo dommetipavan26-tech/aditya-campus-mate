@@ -271,6 +271,7 @@
     const backlogs = [];
     const outings = [];
     const internalMarksParsed = {};
+    let profilePhotoSrc = "";
 
     let semCounter = 1;
 
@@ -457,6 +458,17 @@
       }
 
       // 5. BIO-DATA Key/Value extraction with strict allowlist & denylist
+      // Bio photo lives in a rowspan <img> cell — capture its src so the sync
+      // layer can embed it; logo/icon/spacer graphics are not the student.
+      if (!profilePhotoSrc) {
+        const imgMatch = tbl.raw.match(/<img\b[^>]*\ssrc\s*=\s*["']([^"']+)["']/i);
+        if (imgMatch) {
+          const src = decodeEntities(imgMatch[1]).trim();
+          if (src && !/logo|icon|spacer|arrow|favicon|blank|transparent|loading/i.test(src)) {
+            profilePhotoSrc = src;
+          }
+        }
+      }
       // Scan dynamically so rowspan photo cells or spacer columns never misalign pairs
       for (const row of rows) {
         if (row.length === 1) {
@@ -533,7 +545,7 @@
       }
     }
 
-    return { profile, attendance, gradeSemesters, internalMarksParsed, backlogs, outings };
+    return { profile, attendance, gradeSemesters, internalMarksParsed, backlogs, outings, profilePhotoSrc };
   }
 
   function parseInternalMarksMatrixRows(rows, semesterId) {
@@ -865,6 +877,76 @@
     return hallTickets;
   }
 
+  /**
+   * Salvage profile/attendance/grade tables from an alternate portal page
+   * (profile page shell, marks report) when ShowStudentProfileNew failed or
+   * returned nothing. Only ever fills gaps — existing values are never
+   * overwritten — and reports how much was backfilled.
+   */
+  function salvageProfileFromPage(sourceHtml, primary) {
+    const base = primary && typeof primary === "object" ? primary : {};
+    const merged = {
+      profile: { ...(base.profile && typeof base.profile === "object" ? base.profile : {}) },
+      attendance: Array.isArray(base.attendance) ? [...base.attendance] : [],
+      gradeSemesters: Array.isArray(base.gradeSemesters) ? [...base.gradeSemesters] : [],
+      backlogs: Array.isArray(base.backlogs) ? [...base.backlogs] : [],
+      outings: Array.isArray(base.outings) ? [...base.outings] : [],
+      internalMarksParsed:
+        base.internalMarksParsed && typeof base.internalMarksParsed === "object"
+          ? { ...base.internalMarksParsed }
+          : {},
+      profilePhotoSrc: typeof base.profilePhotoSrc === "string" ? base.profilePhotoSrc : "",
+    };
+    const salvaged = { attendance: 0, gradeSemesters: 0, profileFields: 0, marks: 0, total: 0 };
+
+    const html = String(sourceHtml || "");
+    if (!html) return { result: merged, salvaged };
+
+    const fb = parseProfileHtml(html);
+
+    if (!merged.profilePhotoSrc && typeof fb.profilePhotoSrc === "string" && fb.profilePhotoSrc) {
+      merged.profilePhotoSrc = fb.profilePhotoSrc;
+    }
+
+    if (merged.attendance.length === 0 && fb.attendance.length > 0) {
+      merged.attendance = fb.attendance;
+      salvaged.attendance = fb.attendance.length;
+    }
+    if (merged.gradeSemesters.length === 0 && fb.gradeSemesters.length > 0) {
+      merged.gradeSemesters = fb.gradeSemesters;
+      salvaged.gradeSemesters = fb.gradeSemesters.length;
+    }
+    if (merged.backlogs.length === 0 && fb.backlogs.length > 0) {
+      merged.backlogs = fb.backlogs;
+    }
+    if (merged.outings.length === 0 && fb.outings.length > 0) {
+      merged.outings = fb.outings;
+    }
+
+    for (const [key, val] of Object.entries(fb.profile || {})) {
+      const cur = merged.profile[key];
+      const missing =
+        cur === undefined || cur === null || cur === "" || (typeof cur === "number" && cur === 0);
+      const hasValue = val !== undefined && val !== null && val !== "" && val !== 0;
+      if (missing && hasValue) {
+        merged.profile[key] = val;
+        salvaged.profileFields++;
+      }
+    }
+
+    for (const [sem, rows] of Object.entries(fb.internalMarksParsed || {})) {
+      const existing = merged.internalMarksParsed[sem];
+      if (!Array.isArray(existing) || existing.length === 0) {
+        merged.internalMarksParsed[sem] = rows;
+        salvaged.marks++;
+      }
+    }
+
+    salvaged.total =
+      salvaged.attendance + salvaged.gradeSemesters + salvaged.profileFields + salvaged.marks;
+    return { result: merged, salvaged };
+  }
+
   function assembleLiveSyncPayload(parts) {
     const profilePart = parts.profileResult || {};
     const attendance = profilePart.attendance || [];
@@ -977,6 +1059,7 @@
     parseCalendarHtml,
     parseExamScheduleResponse,
     parseHallTicketHtml,
+    salvageProfileFromPage,
     assembleLiveSyncPayload,
   };
 });

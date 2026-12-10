@@ -32,7 +32,14 @@ export interface LiveSyncPayload {
   hallTickets: HallTicketRecord[];
   backlogs: BacklogItem[];
   outings: OutingItem[];
-  syncLog: { endpoint: string; statusCode: number; durationMs: number; summary: string }[];
+  syncLog: {
+    endpoint: string;
+    statusCode: number;
+    durationMs: number;
+    summary: string;
+    /** Set when a non-2xx status is expected (e.g. unpublished exam schedule 401). */
+    expected?: boolean;
+  }[];
 }
 
 const EMPTY_LIVE_PROFILE: StudentProfileData = {
@@ -91,6 +98,7 @@ export function buildSnapshotFromLivePayload(
     apaarId: asStr(rawProf.apaarId),
     collegeEmail: asStr(rawProf.collegeEmail),
     joiningDate: asStr(rawProf.joiningDate),
+    photoDataUrl: asStr(rawProf.photoDataUrl),
     cgpa: asNum(rawProf.cgpa, 0),
     creditsEarned: asNum(rawProf.creditsEarned, 0),
     totalCreditsRegistered: asNum(rawProf.totalCreditsRegistered, 0),
