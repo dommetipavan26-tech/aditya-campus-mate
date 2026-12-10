@@ -235,8 +235,49 @@ function ActiveScreen() {
   }
 }
 
+class ScreenErrorBoundary extends React.Component<
+  { resetKey: string; onClearLive: () => void; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { resetKey: string; onClearLive: () => void; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || "Unexpected render error" };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, message: "" });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="screen-scroll" style={{ padding: 24 }}>
+          <div className="vm-card" style={{ padding: 18 }}>
+            <div style={{ fontWeight: 800, fontSize: 16 }}>Could not display this .json snapshot</div>
+            <div style={{ fontSize: 13, color: "var(--muted-fg)", marginTop: 6 }}>
+              {this.state.message}
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+              <button className="vm-btn danger" onClick={this.props.onClearLive}>
+                Clear Live
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function ShellLayout() {
-  const { settings, snapshot, livePayload } = useApp();
+  const { settings, snapshot, livePayload, clearLiveSyncPayload } = useApp();
   const screenKey = `${settings.snapshotId}:${snapshot.profile.rollNo}:${livePayload?.syncedAt ?? "demo"}`;
 
   return (
@@ -245,7 +286,9 @@ function ShellLayout() {
       <main className="app-stage">
         <div className={`app-shell ${settings.previewShell === "desktop" ? "desktop" : ""}`}>
           <AtmosphereLayer />
-          <ActiveScreen key={screenKey} />
+          <ScreenErrorBoundary resetKey={screenKey} onClearLive={clearLiveSyncPayload}>
+            <ActiveScreen key={screenKey} />
+          </ScreenErrorBoundary>
           <LiveUpdatesBanner />
           <FloatingNavBar />
           <ToastStack />

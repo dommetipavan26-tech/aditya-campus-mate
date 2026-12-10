@@ -457,17 +457,44 @@
       }
 
       // 5. BIO-DATA Key/Value extraction with strict allowlist & denylist
+      // Scan dynamically so rowspan photo cells or spacer columns never misalign pairs
       for (const row of rows) {
-        if (row.length < 2) continue;
-        for (let c = 0; c + 1 < row.length; c += 2) {
-          const rawKey = row[c].text.replace(/[:*]+$/g, "").trim();
-          const rawVal = row[c + 1].text.replace(/^[:\-]\s*/, "").trim();
-          if (!rawKey || !rawVal || SENSITIVE_KEY_RE.test(rawKey)) continue;
-          for (const [re, field] of BIO_ALLOWLIST) {
-            if (re.test(rawKey) && !profile[field]) {
-              profile[field] = rawVal;
-              break;
+        if (row.length === 1) {
+          const single = row[0].text;
+          const colonIdx = single.indexOf(":");
+          if (colonIdx > 0) {
+            const rawKey = single.slice(0, colonIdx).replace(/[:*]+$/g, "").trim();
+            const rawVal = single.slice(colonIdx + 1).trim();
+            if (rawKey && rawVal && !SENSITIVE_KEY_RE.test(rawKey)) {
+              for (const [re, field] of BIO_ALLOWLIST) {
+                if (re.test(rawKey) && !profile[field]) {
+                  profile[field] = rawVal;
+                  break;
+                }
+              }
             }
+          }
+          continue;
+        }
+        for (let c = 0; c < row.length; ) {
+          const rawKey = row[c].text.replace(/[:*]+$/g, "").trim();
+          if (!rawKey) {
+            c += 1;
+            continue;
+          }
+          if (SENSITIVE_KEY_RE.test(rawKey)) {
+            c += c + 1 < row.length ? 2 : 1;
+            continue;
+          }
+          const matchedRule = BIO_ALLOWLIST.find(([re]) => re.test(rawKey));
+          if (matchedRule && c + 1 < row.length) {
+            const rawVal = row[c + 1].text.replace(/^[:\-]\s*/, "").trim();
+            if (rawVal && !profile[matchedRule[1]]) {
+              profile[matchedRule[1]] = rawVal;
+            }
+            c += 2;
+          } else {
+            c += 1;
           }
         }
       }

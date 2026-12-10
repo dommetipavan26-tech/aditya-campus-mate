@@ -313,3 +313,57 @@ test("buildSnapshotFromLivePayload never leaks fallback student details into par
   assert.equal(json.includes("25A91A0500"), false);
   assert.equal(json.includes("Theory Of Computation"), false);
 });
+
+test("parseProfileHtml handles rowspan photo cell in BIO-DATA without shifting keys", () => {
+  const html = JSON.stringify({
+    d: `<div>
+      <h3>BIO-DATA</h3>
+      <table>
+        <tr><td rowspan="3"><img src="photo.jpg" /></td><td>RollNo</td><td>24A91A0599</td><td>Name</td><td>PERSON BETA</td></tr>
+        <tr><td>Course</td><td>B.Tech</td><td>Branch</td><td>CSE</td></tr>
+        <tr><td>Adhar.No</td><td>999988887777</td><td>Email</td><td>beta@adityauniversity.in</td></tr>
+      </table>
+    </div>`,
+  });
+  const res = P.parseProfileHtml(html);
+  assert.equal(res.profile.rollNo, "24A91A0599");
+  assert.equal(res.profile.name, "PERSON BETA");
+  assert.equal(res.profile.course, "B.Tech");
+  assert.equal(res.profile.branch, "CSE");
+  assert.equal(res.profile.collegeEmail, "beta@adityauniversity.in");
+  assert.equal(JSON.stringify(res).includes("999988887777"), false);
+});
+
+test("buildSnapshotFromLivePayload safely coerces null fields so screens never crash blank", async () => {
+  const esbuild = await import("esbuild");
+  const out = await esbuild.build({
+    entryPoints: [new URL("../src/data/liveSync.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    write: false,
+  });
+  const mod = { exports: {} };
+  const fn = new Function("exports", "require", "module", out.outputFiles[0].text);
+  fn(mod.exports, () => { throw new Error("unexpected require"); }, mod);
+
+  const nullishPayload = {
+    schema: 1,
+    syncedAt: "2026-12-10T10:00:00.000Z",
+    portalUrl: "",
+    profile: { name: null, rollNo: null, cgpa: null, creditsEarned: null },
+    attendance: [{ slNo: 1, key: null, code: "CS101", abbr: null, name: null, faculty: null, held: null, attended: null, percent: null, history: null }],
+    timetable: [null, { day: "Mon", period: null, abbr: null, courseCode: "CS101", courseName: null, faculty: null, building: null, room: null, isLab: false }],
+    marksBySemester: { sem4: [{ semesterId: null, code: "CS101", abbr: null, name: null, isLab: false, assessments: null }] },
+    gradeSemesters: [{ semesterId: null, semesterName: null, sgpa: null, creditsEarned: null, creditsRegistered: null, courses: null }],
+  };
+
+  const snap = mod.exports.buildSnapshotFromLivePayload(nullishPayload);
+  assert.equal(snap.profile.name, "Student");
+  assert.equal(snap.profile.rollNo, "AUS");
+  assert.equal(snap.profile.cgpa, 0);
+  assert.equal(snap.profile.cgpa.toFixed(2), "0.00");
+  assert.equal(snap.attendance[0].percent.toFixed(1), "0.0");
+  assert.equal(snap.gradeSemesters[0].sgpa.toFixed(2), "0.00");
+  assert.equal(snap.timetable.length, 1);
+});
