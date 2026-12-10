@@ -1136,9 +1136,9 @@ export function SandboxScreen() {
   const [rawInput, setRawInput] = useState("");
 
   const sampleHtml = `<table>
-  <tr><td>1</td><td>2501CS11-Theory Of Computation</td><td>4017-DR. PHANI SRIDHAR ADDEPALLI</td><td>30</td><td>27</td><td>90.00</td></tr>
-  <tr><td>2</td><td>2501IT06-Java Programming</td><td>6380-DR. NAGARAJU KATTA</td><td>36</td><td>25</td><td>69.44</td></tr>
-  <tr><td>3</td><td>2501MA09-Probability & Statistics</td><td>4943-DR. GUDALA BALAJI PRAKASH</td><td>28</td><td>22</td><td>78.57</td></tr>
+  <tr><td>1</td><td>DEMO101-Algorithms & Logic</td><td>1001-Prof. Sample Faculty A</td><td>30</td><td>27</td><td>90.00</td></tr>
+  <tr><td>2</td><td>DEMO102-Database Management Systems</td><td>1002-Prof. Sample Faculty B</td><td>36</td><td>25</td><td>69.44</td></tr>
+  <tr><td>3</td><td>DEMO103-Operating Systems</td><td>1003-Prof. Sample Faculty C</td><td>28</td><td>22</td><td>78.57</td></tr>
 </table>`;
 
   const handleParse = () => {

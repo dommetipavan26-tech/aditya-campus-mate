@@ -580,7 +580,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (file: File, options?: { sessionOnly?: boolean }): Promise<boolean> => {
       try {
         const text = await file.text();
-        const parsedJson: unknown = JSON.parse(text.trim());
+        const parsedJson: unknown = JSON.parse(text.replace(/^\uFEFF/, "").trim());
         if (isValidLivePayload(parsedJson)) {
           applyLiveSyncPayload(parsedJson, "file", options);
           return true;

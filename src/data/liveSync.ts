@@ -57,19 +57,76 @@ const EMPTY_LIVE_PROFILE: StudentProfileData = {
   totalCreditsRegistered: 0,
 };
 
+function asStr(v: unknown, fallback = ""): string {
+  return typeof v === "string" ? v : v == null ? fallback : String(v);
+}
+
+function asNum(v: unknown, fallback = 0): number {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export function buildSnapshotFromLivePayload(
   payload: LiveSyncPayload,
   _fallback?: AdityaPortalSnapshot
 ): AdityaPortalSnapshot {
+  const rawProf = (payload.profile && typeof payload.profile === "object" ? payload.profile : {}) as Record<
+    string,
+    unknown
+  >;
   const mergedProfile: StudentProfileData = {
-    ...EMPTY_LIVE_PROFILE,
-    ...payload.profile,
+    name: asStr(rawProf.name).trim() || EMPTY_LIVE_PROFILE.name,
+    rollNo: asStr(rawProf.rollNo).trim() || EMPTY_LIVE_PROFILE.rollNo,
+    admissionNo: asStr(rawProf.admissionNo),
+    course: asStr(rawProf.course),
+    branch: asStr(rawProf.branch),
+    semester: asStr(rawProf.semester),
+    regulation: asStr(rawProf.regulation),
+    batch: asStr(rawProf.batch),
+    dob: asStr(rawProf.dob),
+    gender: asStr(rawProf.gender),
+    seatType: asStr(rawProf.seatType),
+    entranceType: asStr(rawProf.entranceType),
+    transportHalt: asStr(rawProf.transportHalt),
+    apaarId: asStr(rawProf.apaarId),
+    collegeEmail: asStr(rawProf.collegeEmail),
+    joiningDate: asStr(rawProf.joiningDate),
+    cgpa: asNum(rawProf.cgpa, 0),
+    creditsEarned: asNum(rawProf.creditsEarned, 0),
+    totalCreditsRegistered: asNum(rawProf.totalCreditsRegistered, 0),
   };
 
-  const gradeSemList = Array.isArray(payload.gradeSemesters) ? payload.gradeSemesters : [];
-  const marksMap = payload.marksBySemester && typeof payload.marksBySemester === "object"
-    ? payload.marksBySemester
-    : {};
+  const gradeSemList: SemesterGradeSummary[] = Array.isArray(payload.gradeSemesters)
+    ? payload.gradeSemesters
+        .filter((g) => g && typeof g === "object")
+        .map((g, idx) => ({
+          semesterId: asStr(g.semesterId, `sem_${idx + 1}`),
+          semesterName: asStr(g.semesterName, `Semester ${idx + 1}`),
+          sgpa: asNum(g.sgpa, 0),
+          creditsEarned: asNum(g.creditsEarned, 0),
+          creditsRegistered: asNum(g.creditsRegistered, 0),
+          passed: asNum(g.passed, 0),
+          failed: asNum(g.failed, 0),
+          courses: Array.isArray(g.courses) ? g.courses : [],
+        }))
+    : [];
+
+  const marksMapRaw =
+    payload.marksBySemester && typeof payload.marksBySemester === "object" ? payload.marksBySemester : {};
+  const marksMap: Record<string, MarksCourse[]> = {};
+  for (const [k, list] of Object.entries(marksMapRaw)) {
+    if (!Array.isArray(list)) continue;
+    marksMap[k] = list
+      .filter((m) => m && typeof m === "object")
+      .map((m) => ({
+        semesterId: asStr(m.semesterId, k),
+        code: asStr(m.code),
+        abbr: asStr(m.abbr, asStr(m.code, "SUB")),
+        name: asStr(m.name, asStr(m.code, "Course")),
+        isLab: Boolean(m.isLab),
+        assessments: Array.isArray(m.assessments) ? m.assessments : [],
+      }));
+  }
   const marksKeys = Object.keys(marksMap);
 
   const semesters: Array<{ id: string; label: string }> = [
@@ -85,16 +142,56 @@ export function buildSnapshotFromLivePayload(
     }
   }
 
+  const attendance: AttendanceCourse[] = Array.isArray(payload.attendance)
+    ? payload.attendance
+        .filter((a) => a && typeof a === "object")
+        .map((a, idx) => ({
+          slNo: asNum(a.slNo, idx + 1),
+          key: asStr(a.key, `${asStr(a.code, "crs")}-${idx + 1}`),
+          code: asStr(a.code),
+          abbr: asStr(a.abbr, asStr(a.code, "CRS")),
+          name: asStr(a.name, asStr(a.code, "Course")),
+          faculty: asStr(a.faculty),
+          facultyId: asStr(a.facultyId),
+          held: asNum(a.held, 0),
+          attended: asNum(a.attended, 0),
+          percent: asNum(a.percent, 0),
+          isLab: Boolean(a.isLab),
+          unposted: asNum(a.unposted, 0),
+          upcomingRemaining: asNum(a.upcomingRemaining, 0),
+          history: Array.isArray(a.history) ? a.history : [],
+        }))
+    : [];
+
+  const timetable: TimetableSlot[] = Array.isArray(payload.timetable)
+    ? payload.timetable
+        .filter((t) => t && typeof t === "object" && Boolean(t.day))
+        .map((t) => ({
+          day: t.day,
+          period: asNum(t.period, 1),
+          abbr: asStr(t.abbr, asStr(t.courseCode, "CLS")),
+          courseCode: asStr(t.courseCode),
+          courseName: asStr(t.courseName, asStr(t.abbr, "Class")),
+          faculty: asStr(t.faculty),
+          building: asStr(t.building),
+          room: asStr(t.room),
+          isLab: Boolean(t.isLab),
+        }))
+    : [];
+
+  const syncedDate = payload.syncedAt ? new Date(payload.syncedAt) : new Date();
+  const syncedLabel = Number.isNaN(syncedDate.getTime()) ? "just now" : syncedDate.toLocaleTimeString();
+
   return {
     id: "midsem",
     label: `Live Synced · ${mergedProfile.rollNo || "AUS"}`,
-    description: `Synced from info.aec.edu.in/aus at ${new Date(payload.syncedAt).toLocaleTimeString()}`,
+    description: `Synced from info.aec.edu.in/aus at ${syncedLabel}`,
     activeSemester: semesters[0]?.id ?? "sem_cur",
     semesters,
     profile: mergedProfile,
     periodTimings: ADITYA_PERIOD_TIMINGS,
-    timetable: Array.isArray(payload.timetable) ? payload.timetable : [],
-    attendance: Array.isArray(payload.attendance) ? payload.attendance : [],
+    timetable,
+    attendance,
     marksBySemester: marksMap,
     gradeSemesters: gradeSemList,
     examScheduleBlocked401: Boolean(payload.examScheduleBlocked401),
@@ -107,26 +204,28 @@ export function buildSnapshotFromLivePayload(
     outings: Array.isArray(payload.outings) ? payload.outings : [],
     changes: [
       {
-        id: `live-${payload.syncedAt}`,
+        id: `live-${asStr(payload.syncedAt, "now")}`,
         kind: "attendance",
-        title: `Live sync complete (${payload.attendance.length} courses)`,
+        title: `Live sync complete (${attendance.length} courses)`,
         courseCode: mergedProfile.rollNo || "AUS",
         before: "Cached snapshot",
-        after: `Synced ${new Date(payload.syncedAt).toLocaleTimeString()}`,
+        after: `Synced ${syncedLabel}`,
         at: "Just now",
         urgent: false,
         seen: false,
       },
     ],
-    flows: payload.syncLog.map((l, i) => ({
-      id: `live-f-${i}`,
-      endpoint: l.endpoint,
-      source: l.endpoint.includes(".aspx/") ? "PageMethod" : "WebForms",
-      statusCode: l.statusCode,
-      durationMs: l.durationMs,
-      at: new Date(payload.syncedAt).toTimeString().slice(0, 8),
-      summary: l.summary,
-    })),
+    flows: (Array.isArray(payload.syncLog) ? payload.syncLog : [])
+      .filter((l) => l && typeof l === "object")
+      .map((l, i) => ({
+        id: `live-f-${i}`,
+        endpoint: asStr(l.endpoint, "SYNC /aus"),
+        source: asStr(l.endpoint).includes(".aspx/") ? "PageMethod" : "WebForms",
+        statusCode: asNum(l.statusCode, 200),
+        durationMs: asNum(l.durationMs, 0),
+        at: Number.isNaN(syncedDate.getTime()) ? "00:00:00" : syncedDate.toTimeString().slice(0, 8),
+        summary: asStr(l.summary),
+      })),
   };
 }
 
