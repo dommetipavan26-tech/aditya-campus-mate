@@ -520,22 +520,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? marksKeys[0]
             : prev.selectedSemester,
       }));
+      const failedStep = (payload.syncLog ?? []).find((l) => l && l.statusCode >= 400);
+      const hasStudentData =
+        payload.attendance.length > 0 ||
+        payload.timetable.length > 0 ||
+        Object.keys(payload.marksBySemester ?? {}).length > 0 ||
+        (payload.gradeSemesters?.length ?? 0) > 0 ||
+        (payload.courses?.length ?? 0) > 0;
+
       setExtraFlows([
         {
           id: `f-${Date.now().toString().slice(-4)}`,
           at: new Date().toTimeString().slice(0, 8),
           endpoint: `LIVE_SYNC ${payload.portalUrl || "info.aec.edu.in/aus"}`,
           source: source === "extension" ? "ChromeExtension" : "TestingSandbox",
-          statusCode: 200,
+          statusCode: hasStudentData ? 200 : failedStep?.statusCode ?? 200,
           durationMs: 0,
           summary: `Applied ${source} live data for ${payload.profile?.rollNo || "student"} (${payload.attendance.length} courses)`,
         },
       ]);
-      showToast(
-        "Live Campus Connect data loaded",
-        `${payload.profile?.rollNo || "AUS"} · ${payload.attendance.length} attendance rows synced`,
-        { tone: "success" }
-      );
+
+      if (!hasStudentData && failedStep) {
+        showToast(
+          "Sync file loaded — but it has no student data",
+          `${failedStep.endpoint.split("/").pop()} returned HTTP ${failedStep.statusCode} — re-sync once info.aec.edu.in/aus is healthy`,
+          { tone: "warning" }
+        );
+      } else if (!hasStudentData) {
+        showToast(
+          "Sync file loaded — but it has no student data",
+          "The portal sync returned no rows — sign in again and re-sync",
+          { tone: "warning" }
+        );
+      } else {
+        showToast(
+          "Live Campus Connect data loaded",
+          `${payload.profile?.rollNo || "AUS"} · ${payload.attendance.length} attendance rows synced`,
+          { tone: "success" }
+        );
+      }
     },
     [showToast, updateSettings]
   );

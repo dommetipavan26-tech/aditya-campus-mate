@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "syncedAt": "2026-12-10T18:30:00.000Z",
+  "portalUrl": "https://info.aec.edu.in/aus/StudentMaster.aspx",
+  "profile": {
+    "name": "Import Demo Student",
+    "rollNo": "24A91A0401",
+    "admissionNo": "24A91A1200",
+    "course": "B.Tech",
+    "branch": "Computer Science & Engineering",
+    "semester": "IV Semester",
+    "regulation": "R23",
+    "batch": "2025",
+    "dob": "01/01/2007",
+    "gender": "Student",
+    "seatType": "Convener",
+    "entranceType": "EAMCET",
+    "transportHalt": "Campus Bus Stop",
+    "apaarId": "112233445566",
+    "collegeEmail": "24a91a0401@adityauniversity.in",
+    "joiningDate": "01/08/2025",
+    "cgpa": 8.4,
+    "creditsEarned": 50,
+    "totalCreditsRegistered": 68
+  },
+  "attendance": [
+    { "slNo": 1, "key": "2501cs11", "code": "2501CS11", "abbr": "TOC", "name": "Theory Of Computation", "faculty": "DR. PHANI SRIDHAR ADDEPALLI", "facultyId": "4017", "held": 30, "attended": 27, "percent": 90, "isLab": false, "unposted": 1, "upcomingRemaining": 15, "history": [{ "date": "2026-12-10", "status": "P", "topic": "Regular Expressions" }] },
+    { "slNo": 2, "key": "2501it06", "code": "2501IT06", "abbr": "JP", "name": "Java Programming Lab", "faculty": "DR. NAGARAJU KATTA", "facultyId": "6380", "held": 20, "attended": 14, "percent": 70, "isLab": true, "unposted": 0, "upcomingRemaining": 18, "history": [{ "date": "2026-12-09", "status": "A" }] },
+    { "slNo": 3, "key": "2501ma03", "code": "2501MA03", "abbr": "DM", "name": "Discrete Mathematics", "faculty": "DR. S. LAKSHMI", "facultyId": "5112", "held": 28, "attended": 24, "percent": 85.71, "isLab": false, "unposted": 0, "upcomingRemaining": 16, "history": [] },
+    { "slNo": 4, "key": "2501cs14", "code": "2501CS14", "abbr": "DBMS", "name": "Database Management Systems", "faculty": "PROF. R. KIRAN", "facultyId": "4411", "held": 26, "attended": 19, "percent": 73.08, "isLab": false, "unposted": 2, "upcomingRemaining": 17, "history": [] },
+    { "slNo": 5, "key": "2501cs17", "code": "2501CS17", "abbr": "OS", "name": "Operating Systems", "faculty": "DR. M. SRINIVAS", "facultyId": "4520", "held": 24, "attended": 22, "percent": 91.67, "isLab": false, "unposted": 0, "upcomingRemaining": 14, "history": [] },
+    { "slNo": 6, "key": "2501cs21", "code": "2501CS21", "abbr": "SE", "name": "Software Engineering", "faculty": "PROF. A. DEVI", "facultyId": "4733", "held": 22, "attended": 15, "percent": 68.18, "isLab": false, "unposted": 0, "upcomingRemaining": 20, "history": [] }
+  ],
+  "timetable": [
+    { "day": "Mon", "period": 1, "abbr": "TOC", "courseCode": "2501CS11", "courseName": "Theory Of Computation", "faculty": "DR. PHANI SRIDHAR ADDEPALLI", "building": "Bill Gates", "room": "BG-204", "isLab": false },
+    { "day": "Mon", "period": 2, "abbr": "DM", "courseCode": "2501MA03", "courseName": "Discrete Mathematics", "faculty": "DR. S. LAKSHMI", "building": "Ramanujan", "room": "RB-110", "isLab": false },
+    { "day": "Mon", "period": 4, "abbr": "JP", "courseCode": "2501IT06", "courseName": "Java Programming Lab", "faculty": "DR. NAGARAJU KATTA", "building": "Visvesvaraya", "room": "VB-L3", "isLab": true },
+    { "day": "Mon", "period": 5, "abbr": "JP", "courseCode": "2501IT06", "courseName": "Java Programming Lab", "faculty": "DR. NAGARAJU KATTA", "building": "Visvesvaraya", "room": "VB-L3", "isLab": true },
+    { "day": "Tue", "period": 1, "abbr": "DBMS", "courseCode": "2501CS14", "courseName": "Database Management Systems", "faculty": "PROF. R. KIRAN", "building": "Bill Gates", "room": "BG-201", "isLab": false },
+    { "day": "Tue", "period": 3, "abbr": "OS", "courseCode": "2501CS17", "courseName": "Operating Systems", "faculty": "DR. M. SRINIVAS", "building": "Ramanujan", "room": "RB-205", "isLab": false },
+    { "day": "Wed", "period": 2, "abbr": "TOC", "courseCode": "2501CS11", "courseName": "Theory Of Computation", "faculty": "DR. PHANI SRIDHAR ADDEPALLI", "building": "Bill Gates", "room": "BG-204", "isLab": false },
+    { "day": "Wed", "period": 4, "abbr": "SE", "courseCode": "2501CS21", "courseName": "Software Engineering", "faculty": "PROF. A. DEVI", "building": "Ramanujan", "room": "RB-112", "isLab": false },
+    { "day": "Thu", "period": 1, "abbr": "DM", "courseCode": "2501MA03", "courseName": "Discrete Mathematics", "faculty": "DR. S. LAKSHMI", "building": "Ramanujan", "room": "RB-110", "isLab": false },
+    { "day": "Thu", "period": 3, "abbr": "DBMS", "courseCode": "2501CS14", "courseName": "Database Management Systems", "faculty": "PROF. R. KIRAN", "building": "Bill Gates", "room": "BG-201", "isLab": false },
+    { "day": "Fri", "period": 2, "abbr": "OS", "courseCode": "2501CS17", "courseName": "Operating Systems", "faculty": "DR. M. SRINIVAS", "building": "Ramanujan", "room": "RB-205", "isLab": false },
+    { "day": "Fri", "period": 3, "abbr": "SE", "courseCode": "2501CS21", "courseName": "Software Engineering", "faculty": "PROF. A. DEVI", "building": "Ramanujan", "room": "RB-112", "isLab": false }
+  ],
+  "courses": [
+    { "code": "2501CS11", "abbr": "TOC", "name": "Theory Of Computation", "credits": 3, "faculty": "DR. PHANI SRIDHAR ADDEPALLI", "room": "Bill Gates, BG-204", "regulation": "R23", "downloadUrl": "https://info.aec.edu.in/aus/academics/syllabusdownload.aspx?scrid=36", "units": [], "lessonPlan": [] },
+    { "code": "2501CS14", "abbr": "DBMS", "name": "Database Management Systems", "credits": 4, "faculty": "PROF. R. KIRAN", "room": "Bill Gates, BG-201", "regulation": "R23", "downloadUrl": "https://info.aec.edu.in/aus/academics/syllabusdownload.aspx?scrid=36", "units": [], "lessonPlan": [] },
+    { "code": "2501CS17", "abbr": "OS", "name": "Operating Systems", "credits": 3, "faculty": "DR. M. SRINIVAS", "room": "Ramanujan, RB-205", "regulation": "R23", "downloadUrl": "https://info.aec.edu.in/aus/academics/syllabusdownload.aspx?scrid=36", "units": [], "lessonPlan": [] }
+  ],
+  "gradeSemesters": [
+    {
+      "semesterId": "sem_3",
+      "semesterName": "III Semester",
+      "sgpa": 8.52,
+      "creditsEarned": 22,
+      "creditsRegistered": 22,
+      "passed": 6,
+      "failed": 0,
+      "courses": [
+        { "sNo": 1, "semesterName": "III Semester", "code": "2401CS07", "name": "Data Structures", "grade": "S", "gradePoint": 10, "actualCredits": 4, "obtainedCredits": 4, "status": "Pass", "examMonthYear": "NOV-2026" },
+        { "sNo": 2, "semesterName": "III Semester", "code": "2401CS09", "name": "Digital Logic Design", "grade": "A", "gradePoint": 9, "actualCredits": 3, "obtainedCredits": 3, "status": "Pass", "examMonthYear": "NOV-2026" },
+        { "sNo": 3, "semesterName": "III Semester", "code": "2401MA05", "name": "Probability & Statistics", "grade": "B", "gradePoint": 8, "actualCredits": 3, "obtainedCredits": 3, "status": "Pass", "examMonthYear": "NOV-2026" }
+      ]
+    },
+    {
+      "semesterId": "sem_2",
+      "semesterName": "II Semester",
+      "sgpa": 8.1,
+      "creditsEarned": 21,
+      "creditsRegistered": 21,
+      "passed": 6,
+      "failed": 0,
+      "courses": [
+        { "sNo": 1, "semesterName": "II Semester", "code": "2401CS03", "name": "Object Oriented Programming", "grade": "A", "gradePoint": 9, "actualCredits": 4, "obtainedCredits": 4, "status": "Pass", "examMonthYear": "MAY-2026" },
+        { "sNo": 2, "semesterName": "II Semester", "code": "2401CS05", "name": "Computer Organisation", "grade": "B", "gradePoint": 8, "actualCredits": 3, "obtainedCredits": 3, "status": "Pass", "examMonthYear": "MAY-2026" }
+      ]
+    }
+  ],
+  "marksBySemester": {
+    "sem_4": [
+      { "semesterId": "sem_4", "code": "2501CS11", "abbr": "TOC", "name": "Theory Of Computation", "isLab": false, "assessments": [
+        { "title": "IE-I", "scored": 26, "max": 30, "weightage": 15, "weightedScored": 13.0, "status": "Posted" },
+        { "title": "IE-2", "scored": null, "max": 30, "weightage": 15, "weightedScored": null, "status": "Pending" },
+        { "title": "CIE", "scored": null, "max": 40, "weightage": 40, "weightedScored": null, "status": "Pending" }
+      ] },
+      { "semesterId": "sem_4", "code": "2501CS14", "abbr": "DBMS", "name": "Database Management Systems", "isLab": false, "assessments": [
+        { "title": "IE-I", "scored": 22, "max": 30, "weightage": 15, "weightedScored": 11.0, "status": "Posted" },
+        { "title": "L.A", "scored": 9, "max": 10, "weightage": 5, "weightedScored": 4.5, "status": "Posted" },
+        { "title": "IE-2", "scored": null, "max": 30, "weightage": 15, "weightedScored": null, "status": "Pending" }
+      ] },
+      { "semesterId": "sem_4", "code": "2501CS17", "abbr": "OS", "name": "Operating Systems", "isLab": false, "assessments": [
+        { "title": "IE-I", "scored": 28, "max": 30, "weightage": 15, "weightedScored": 14.0, "status": "Posted" },
+        { "title": "IE-2", "scored": null, "max": 30, "weightage": 15, "weightedScored": null, "status": "Pending" }
+      ] }
+    ]
+  },
+  "calendarRange": { "start": "2026-12-07", "end": "2027-04-04" },
+  "calendarEvents": [
+    { "date": "2026-12-07", "kind": "start", "title": "Commencement of IV Semester Classwork" },
+    { "date": "2027-01-27", "endDate": "2027-02-02", "kind": "exam", "title": "IE-I (Mid-I Examinations)" },
+    { "date": "2027-01-14", "endDate": "2027-01-16", "kind": "holiday", "title": "Pongal Holidays" },
+    { "date": "2027-04-04", "kind": "end", "title": "Last Day of Instruction" }
+  ],
+  "examScheduleBlocked401": false,
+  "exams": [
+    { "key": "ex-1", "examType": "IE-I", "semesterName": "Current", "code": "2501CS11", "name": "Theory Of Computation", "date": "2027-01-27", "session": "FN", "time": "09:30 AM - 11:30 AM", "reporting": "09:10 AM", "venue": "Exam Hall A", "seat": "A1-R4" },
+    { "key": "ex-2", "examType": "IE-I", "semesterName": "Current", "code": "2501CS14", "name": "Database Management Systems", "date": "2027-01-28", "session": "FN", "time": "09:30 AM - 11:30 AM", "reporting": "09:10 AM", "venue": "Exam Hall A", "seat": "A2-R7" }
+  ],
+  "hallTickets": [],
+  "backlogs": [],
+  "outings": [],
+  "syncLog": [
+    { "endpoint": "POST /Academics/studentprofile.aspx/ShowStudentProfileNew", "statusCode": 200, "durationMs": 162, "summary": "Extracted 6 attendance rows & 2 grade semesters" },
+    { "endpoint": "GET /Academics/studenttimetableoption.aspx", "statusCode": 200, "durationMs": 128, "summary": "Mapped 12 weekly slots" },
+    { "endpoint": "GET /Academics/StudentMarksReport.aspx?scrid=15", "statusCode": 200, "durationMs": 194, "summary": "Parsed 1 marks semester group" }
+  ]
+}

@@ -44,6 +44,11 @@
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: "{}",
     });
+    if (profileRes.statusCode >= 500) {
+      throw new Error(
+        `Campus Connect returned HTTP ${profileRes.statusCode} for ShowStudentProfileNew. Please try again in a few minutes.`
+      );
+    }
     if (profileRes.looksLoggedOut || profileRes.statusCode === 401) {
       throw new Error("Campus Connect session expired. Please sign in again on info.aec.edu.in/aus/default.aspx.");
     }
@@ -141,6 +146,18 @@
         ? "Exam schedule unpublished (401 handled gracefully)"
         : `${examResult.exams.length} exam papers`,
     });
+
+    const hasAnyData =
+      profileResult.attendance.length > 0 ||
+      timetableResult.slots.length > 0 ||
+      registeredCourses.length > 0 ||
+      marksResult.gradeSemesters.length > 0;
+    const failedStep = syncLog.find((l) => l.statusCode >= 500);
+    if (!hasAnyData && failedStep) {
+      throw new Error(
+        `Sync produced no data (${failedStep.endpoint.split("/").pop()} → HTTP ${failedStep.statusCode}). Please retry later.`
+      );
+    }
 
     return P.assembleLiveSyncPayload({
       syncedAt: new Date().toISOString(),

@@ -1,0 +1,71 @@
+{
+  "attendance": [],
+  "backlogs": [],
+  "calendarEvents": [],
+  "calendarRange": {
+    "end": "",
+    "start": ""
+  },
+  "courses": [],
+  "examScheduleBlocked401": true,
+  "exams": [],
+  "gradeSemesters": [],
+  "hallTickets": [],
+  "marksBySemester": {},
+  "outings": [],
+  "portalUrl": "https://info.aec.edu.in/aus/StudentMaster.aspx",
+  "profile": {},
+  "schema": 1,
+  "syncLog": [
+    {
+      "durationMs": 85,
+      "endpoint": "POST /Academics/studentprofile.aspx/ShowStudentProfileNew",
+      "statusCode": 500,
+      "summary": "Extracted 0 attendance rows & 0 grade semesters"
+    },
+    {
+      "durationMs": 85,
+      "endpoint": "GET /Academics/studenttimetableoption.aspx",
+      "statusCode": 200,
+      "summary": "Mapped 0 weekly slots"
+    },
+    {
+      "durationMs": 84,
+      "endpoint": "GET /Academics/StudentMarksReport.aspx?scrid=15",
+      "statusCode": 200,
+      "summary": "Parsed 0 marks semester groups"
+    },
+    {
+      "durationMs": 92,
+      "endpoint": "GET /academics/studentcourseregistration.aspx?scrid=255",
+      "statusCode": 200,
+      "summary": "0 registered courses"
+    },
+    {
+      "durationMs": 87,
+      "endpoint": "GET /academics/syllabusdownload.aspx?scrid=36",
+      "statusCode": 200,
+      "summary": "1 syllabus links found"
+    },
+    {
+      "durationMs": 97,
+      "endpoint": "GET /Academics/AcademicCalenderReport.aspx?scrid=1",
+      "statusCode": 200,
+      "summary": "0 calendar events"
+    },
+    {
+      "durationMs": 102,
+      "endpoint": "GET /examinations/studenthallticket.aspx?scrid=30",
+      "statusCode": 200,
+      "summary": "0 hall ticket semester options"
+    },
+    {
+      "durationMs": 95,
+      "endpoint": "POST /Examinations/studentexamtimetable.aspx/ShowStudentData",
+      "statusCode": 401,
+      "summary": "Exam schedule unpublished (401 handled gracefully)"
+    }
+  ],
+  "syncedAt": "2026-12-10T15:37:19.248Z",
+  "timetable": []
+}

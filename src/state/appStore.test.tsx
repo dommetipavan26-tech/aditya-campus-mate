@@ -122,7 +122,12 @@ describe("importLiveSyncFile (website .json reading)", () => {
     expect(result.current.livePayload?.profile.rollNo).toBe("24A91A0401");
     expect(result.current.settings.snapshotId).toBe("live");
     expect(result.current.liveSource).toBe("file");
+    // Screens read `snapshot` from context — verify imported data lands there:
     expect(result.current.snapshot.timetable).toHaveLength(1);
+    expect(result.current.snapshot.timetable[0].room).toBe("A-101"); // TimetableScreen
+    expect(result.current.snapshot.attendance[0].percent).toBe(90); // AttendanceScreen
+    expect(result.current.snapshot.marksBySemester.sem4?.[0].assessments[0].scored).toBe(18); // MarksScreen
+    expect(result.current.snapshot.flows[0].source).toBe("PageMethod"); // InspectorScreen
     expect(result.current.toasts.at(-1)?.title).toContain("Live Campus Connect data loaded");
   });
 
@@ -181,5 +186,36 @@ describe("importLiveSyncFile (website .json reading)", () => {
     const dbms = override?.find((c) => c.code === "DEMO102");
     expect(dbms?.attended).toBe(25);
     expect(result.current.toasts.at(-1)?.title).toContain("Attendance file imported");
+  });
+});
+
+describe("real-world failed-sync payload (portal HTTP 500)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  test("imports successfully but must warn that it contains no student data", async () => {
+    const { readFileSync } = await import("node:fs");
+    const raw = JSON.parse(
+      readFileSync("src/state/fixtures/portal-500-empty-sync.json", "utf8")
+    );
+    const { result } = setup();
+    const file = new File([JSON.stringify(raw, null, 2)], "aditya-mate.adityamate (2).json", {
+      type: "application/json",
+    });
+
+    // The file itself is valid schema-1 → import must succeed
+    expect(await importFile(result, file)).toBe(true);
+    expect(result.current.settings.snapshotId).toBe("live");
+    expect(result.current.snapshot.attendance).toHaveLength(0);
+    expect(result.current.snapshot.timetable).toHaveLength(0);
+
+    // ...but the user must be TOLD the sync produced no data, with the failing endpoint
+    const toast = result.current.toasts.at(-1);
+    expect(toast?.tone).toBe("warning");
+    expect(toast?.title).toContain("no student data");
+    expect(toast?.detail).toContain("500");
+    expect(toast?.detail).toContain("ShowStudentProfileNew");
   });
 });
