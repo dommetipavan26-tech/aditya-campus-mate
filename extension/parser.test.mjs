@@ -536,3 +536,129 @@ test("sync opens only required home-page sections (no BACKLOGS/FEE/COUNSELING)",
   assert.ok(m[1].includes("PERFORMANCE (Past)"));
   assert.ok(m[1].includes("OUTINGS"));
 });
+
+test("parseProfileHtml reads BIO-DATA with standalone colon separator cells and rowspan photo", () => {
+  const html = JSON.stringify({
+    d: `<div id='divProfile_BioData'>
+      <table>
+        <tr><td align='right'>Admission.No</td><td>:</td><td colspan='3'>AUS-2025-9999</td><td rowspan='4'><img src='https://info.aec.edu.in/aus/student_photos/sample_student.jpg'/></td></tr>
+        <tr><td align='right'>RollNo</td><td style='width:1%'>:</td><td colspan='3'>25DEMO9999</td></tr>
+        <tr><td align='right'>Name</td><td>:</td><td colspan='3'>SAMPLE PORTAL STUDENT</td></tr>
+        <tr><td align='right'>Course</td><td>:</td><td>B.Tech</td><td>Branch</td><td>:</td><td>CSE</td></tr>
+      </table>
+    </div>`,
+  });
+  const res = P.parseProfileHtml(html);
+  assert.equal(res.profile.admissionNo, "AUS-2025-9999");
+  assert.equal(res.profile.rollNo, "25DEMO9999");
+  assert.equal(res.profile.name, "SAMPLE PORTAL STUDENT");
+  assert.equal(res.profile.course, "B.Tech");
+  assert.equal(res.profile.branch, "CSE");
+  assert.equal(res.profilePhotoSrc, "https://info.aec.edu.in/aus/student_photos/sample_student.jpg");
+});
+
+test("parseProfileHtml reads PERFORMANCE (Past) grade tables with 1-cell semester banner row", () => {
+  const html = `<div>
+    <table>
+      <tr><td colspan="8">I Semester</td></tr>
+      <tr><th>S.No</th><th>Course Code</th><th>Course Name</th><th>Dec-25</th><th>Grade</th><th>GradePoints</th><th>Credits</th><th>Result</th></tr>
+      <tr><td>1</td><td>2501CS01</td><td>Problem Solving</td><td>Dec-25</td><td>A</td><td>9</td><td>4</td><td>Pass</td></tr>
+      <tr><td colspan="8">I Semester Summary Passed: 1 , Failed: 0 Result: Pass SGPA: 9.00</td></tr>
+    </table>
+  </div>`;
+  const res = P.parseProfileHtml(html);
+  assert.equal(res.gradeSemesters.length, 1);
+  assert.equal(res.gradeSemesters[0].semesterName, "I Semester");
+  assert.equal(res.gradeSemesters[0].sgpa, 9.0);
+  assert.equal(res.gradeSemesters[0].courses[0].code, "2501CS01");
+});
+
+test("parseProfileHtml reads transposed AUS internal marks matrix (Exam/Subject | SUB1 | SUB2)", () => {
+  const html = `<div>
+    <h3>I Semester</h3>
+    <table>
+      <tr><th>Exam/Subject</th><th>LAC</th><th>DLD</th></tr>
+      <tr><td>IE-I</td><td>24</td><td>22</td></tr>
+      <tr><td>IE-2</td><td>-</td><td>20</td></tr>
+      <tr><td>CIE</td><td>34</td><td>36</td></tr>
+    </table>
+  </div>`;
+  const res = P.parseProfileHtml(html);
+  const sem = res.internalMarksParsed.sem_1;
+  assert.ok(sem && sem.length === 2);
+  assert.equal(sem[0].abbr, "LAC");
+  assert.equal(sem[0].assessments[0].title, "IE-I");
+  assert.equal(sem[0].assessments[0].scored, 24);
+  assert.equal(sem[0].assessments[1].status, "Pending");
+  assert.equal(sem[1].abbr, "DLD");
+  assert.equal(sem[1].assessments[2].scored, 36);
+});
+
+test("parseTimetableHtml handles pipe separator cells and legend rows inside #tbldetails", () => {
+  const html = `
+    <table id="tbldetails">
+      <tr><td>Day</td><td>1</td><td>2</td><td>3</td></tr>
+      <tr><td>Mon</td><td>09:30 AM-10:20 AM | AI</td><td>10:20 AM-11:10 AM | AI</td><td>-</td></tr>
+      <tr><td colspan="4">Artificial Intelligence(AI), PROF. SAMPLE- | Block A, A-101</td></tr>
+    </table>
+  `;
+  const res = P.parseTimetableHtml(html, []);
+  assert.equal(res.slots.length, 2);
+  assert.equal(res.slots[0].abbr, "AI");
+  assert.equal(res.slots[0].courseName, "Artificial Intelligence");
+  assert.equal(res.slots[0].faculty, "PROF. SAMPLE");
+  assert.equal(res.slots[0].building, "Block A");
+  assert.equal(res.slots[0].room, "A-101");
+});
+
+test("parseCalendarHtml handles 3-column Sl.No | Start Date | End Date table without Description", () => {
+  const html = `
+    <table id="ctl00_CapPlaceHolder_calenderGrid">
+      <tr><th>Sl.No</th><th>Start Date</th><th>End Date</th></tr>
+      <tr><td>1</td><td>07/12/2026</td><td>04/04/2027</td></tr>
+    </table>
+  `;
+  const res = P.parseCalendarHtml(html);
+  assert.equal(res.calendarRange.start, "2026-12-07");
+  assert.equal(res.calendarRange.end, "2027-04-04");
+  assert.equal(res.calendarEvents.length, 1);
+  assert.equal(res.calendarEvents[0].title, "Semester Classwork");
+  assert.equal(res.calendarEvents[0].kind, "start");
+});
+
+test("findTagBlocks discovers nested inner tables wrapped inside ASP.NET outer layout tables", () => {
+  const aspNetWrapped = `
+    <table class="gvStyle">
+      <tr><td>Header</td></tr>
+      <tr><td>
+        <table id="tbldetails">
+          <tr><td>Day</td><td>1</td><td>2</td></tr>
+          <tr><td>Mon</td><td>09:30 AM-10:20 AM | OS</td><td>-</td></tr>
+          <tr><td colspan="3">Operating Systems(OS), PROF. SAMPLE- | Block B, B-201</td></tr>
+        </table>
+      </td></tr>
+    </table>
+  `;
+  const tt = P.parseTimetableHtml(aspNetWrapped, []);
+  assert.equal(tt.slots.length, 1);
+  assert.equal(tt.slots[0].abbr, "OS");
+  assert.equal(tt.slots[0].courseName, "Operating Systems");
+  assert.equal(tt.slots[0].room, "B-201");
+});
+
+test("parseTimetableHtml supports TimeTableReport Period headers and skips lunch break column", () => {
+  const reportJson = JSON.stringify({
+    d: `<table>
+      <tr><th>Day of week</th><th>Period 1 09:30 AM</th><th>12:00 PM - 01:00 PM</th><th>Period 4 01:00 PM</th></tr>
+      <tr><td>Thursday</td><td>TOC</td><td>LUNCH</td><td>JP</td></tr>
+    </table>`,
+  });
+  const tt = P.parseTimetableHtml(reportJson, []);
+  assert.equal(tt.slots.length, 2);
+  assert.equal(tt.slots[0].day, "Thu");
+  assert.equal(tt.slots[0].period, 1);
+  assert.equal(tt.slots[0].abbr, "TOC");
+  assert.equal(tt.slots[1].day, "Thu");
+  assert.equal(tt.slots[1].period, 4);
+  assert.equal(tt.slots[1].abbr, "JP");
+});

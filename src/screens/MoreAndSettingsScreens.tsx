@@ -220,13 +220,6 @@ export function SettingsScreen() {
       target: "settings_insights",
     });
   }
-  if (snapshot.examScheduleBlocked401) {
-    needs.push({
-      title: "Exam timetable returned 401",
-      detail: "Using fallback mode; switch to Mid-Semester snapshot in Developer to test",
-      target: "developer",
-    });
-  }
 
   return (
     <>

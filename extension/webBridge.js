@@ -52,13 +52,13 @@
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "local" && changes.adityaMateLivePayload?.newValue) {
-      pushStoredPayload();
+      pushStoredPayload(true);
     }
   });
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "ADITYA_MATE_PUSH_NOW") {
-      pushStoredPayload();
+      pushStoredPayload(true);
       sendResponse({ ok: true });
     }
   });

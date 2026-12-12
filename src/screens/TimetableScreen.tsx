@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, Clock, Columns2, MapPin, Printer, User } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Columns2, MapPin, Printer, User } from "lucide-react";
 import { buildDayBlocks, MergedTimetableBlock } from "../data/adityaAnalytics";
 import { DayCode } from "../data/adityaTypes";
 import { useApp } from "../state/appStore";
@@ -45,52 +45,86 @@ function formatCountdown(targetSec: number, ends: boolean): { value: string; suf
   return { value, suffix: ends ? "until it ends" : "until it starts" };
 }
 
+function toLocalIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function TimetableScreen() {
   const { settings, updateSettings, snapshot, pushScreen } = useApp();
   const goal = settings.tunables.attendanceGoal || 75;
+  const [weekOffset, setWeekOffset] = useState<number>(0);
   const [selectedDay, setSelectedDay] = useState<DayCode>(() => {
     const idx = new Date().getDay();
     return idx >= 1 && idx <= 6 ? DAYS[idx - 1] : "Mon";
   });
   const [selectedBlock, setSelectedBlock] = useState<MergedTimetableBlock | null>(null);
-  const [nowSec, setNowSec] = useState<number>(() => {
-    const d = new Date();
-    return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
-  });
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      const d = new Date();
-      setNowSec(d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
+      setNowTick(new Date());
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
+  const todayIso = toLocalIsoDate(nowTick);
+  const nowSec = nowTick.getHours() * 3600 + nowTick.getMinutes() * 60 + nowTick.getSeconds();
+
   const weekMeta = useMemo(() => {
-    const now = new Date();
+    const now = new Date(nowTick.getFullYear(), nowTick.getMonth(), nowTick.getDate());
     const jsDay = now.getDay();
     const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
-    const todayIdx = jsDay >= 1 && jsDay <= 6 ? jsDay - 1 : -1;
     const monday = new Date(now);
-    monday.setDate(now.getDate() + mondayOffset);
+    monday.setDate(now.getDate() + mondayOffset + weekOffset * 7);
     return DAYS.map((day, i) => {
       const dt = new Date(monday);
       dt.setDate(monday.getDate() + i);
+      const iso = toLocalIsoDate(dt);
+      const matchingEvents = snapshot.calendarEvents.filter((ev) => {
+        if (!ev.date) return false;
+        const end = ev.endDate || ev.date;
+        return iso >= ev.date && iso <= end;
+      });
+      const holidayEvent = matchingEvents.find((ev) => ev.kind === "holiday") ?? null;
+      const examEvent = matchingEvents.find((ev) => ev.kind === "exam" || ev.kind === "lab_exam") ?? null;
       return {
         day,
+        iso,
         dateNum: dt.getDate(),
-        fullDate: dt.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }),
-        isToday: i === todayIdx,
-        count: buildDayBlocks(day, snapshot.timetable, snapshot.periodTimings).length,
+        monthShort: dt.toLocaleDateString("en-IN", { month: "short" }),
+        fullDate: dt.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+        isToday: iso === todayIso,
+        holidayEvent,
+        examEvent,
+        count: holidayEvent ? 0 : buildDayBlocks(day, snapshot.timetable, snapshot.periodTimings).length,
       };
     });
-  }, [snapshot.timetable, snapshot.periodTimings]);
+  }, [todayIso, weekOffset, snapshot.timetable, snapshot.periodTimings, snapshot.calendarEvents]);
 
   const activeDayMeta = weekMeta.find((m) => m.day === selectedDay) ?? weekMeta[0];
   const dayBlocks = useMemo(
-    () => buildDayBlocks(selectedDay, snapshot.timetable, snapshot.periodTimings),
-    [selectedDay, snapshot.timetable, snapshot.periodTimings]
+    () => (activeDayMeta.holidayEvent ? [] : buildDayBlocks(selectedDay, snapshot.timetable, snapshot.periodTimings)),
+    [activeDayMeta.holidayEvent, selectedDay, snapshot.timetable, snapshot.periodTimings]
   );
+
+  const weekRangeLabel = useMemo(() => {
+    const first = weekMeta[0];
+    const last = weekMeta[weekMeta.length - 1];
+    if (!first || !last) return "";
+    if (first.monthShort === last.monthShort) {
+      return `${first.dateNum}–${last.dateNum} ${first.monthShort}`;
+    }
+    return `${first.dateNum} ${first.monthShort} – ${last.dateNum} ${last.monthShort}`;
+  }, [weekMeta]);
+
+  const jumpToToday = () => {
+    setWeekOffset(0);
+    const idx = new Date().getDay();
+    setSelectedDay(idx >= 1 && idx <= 6 ? DAYS[idx - 1] : "Mon");
+  };
 
   const attMap = useMemo(
     () => new Map(snapshot.attendance.map((a) => [a.code, a])),
@@ -152,6 +186,58 @@ export function TimetableScreen() {
       <div className="screen-scroll">
         {settings.timetableView === "agenda" ? (
           <>
+            {/* Continuous Week Navigation Bar */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                padding: "0 2px 4px",
+              }}
+            >
+              <button
+                className="icon-btn plain"
+                onClick={() => setWeekOffset((w) => w - 1)}
+                aria-label="Previous week"
+                title="Previous week"
+                style={{ width: 32, height: 32, borderRadius: 999 }}
+              >
+                <ChevronLeft size={18} />
+              </button>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <span className="nums" style={{ fontSize: 13, fontWeight: 700, color: "var(--fg)" }}>
+                  {weekRangeLabel}
+                </span>
+                {weekOffset !== 0 && (
+                  <button
+                    className="status-chip"
+                    onClick={jumpToToday}
+                    style={{
+                      background: "var(--accent-subtle)",
+                      color: "var(--on-accent-subtle)",
+                      border: "none",
+                      cursor: "pointer",
+                      fontWeight: 700,
+                    }}
+                  >
+                    Today
+                  </button>
+                )}
+              </div>
+
+              <button
+                className="icon-btn plain"
+                onClick={() => setWeekOffset((w) => w + 1)}
+                aria-label="Next week"
+                title="Next week"
+                style={{ width: 32, height: 32, borderRadius: 999 }}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+
             {/* Week Strip (matching vitap-mate WeekStrip.kt) */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 4 }}>
               {weekMeta.map((m) => {
@@ -451,11 +537,28 @@ export function TimetableScreen() {
             )}
 
             {/* Vertical Timeline Classes List (ClassItem.kt) */}
-            {dayBlocks.length === 0 ? (
+            {activeDayMeta.holidayEvent ? (
               <SectionCard
-                title="No classes scheduled"
-                subtitle="Free day / self-study in your Campus Connect timetable"
+                title={`Holiday · ${activeDayMeta.holidayEvent.title}`}
+                subtitle="Marked as a holiday in your Academic Calendar — enjoy your day off!"
               />
+            ) : dayBlocks.length === 0 ? (
+              snapshot.timetable.length === 0 ? (
+                <SectionCard
+                  title="Timetable not in this sync yet"
+                  subtitle="Your attendance & profile are loaded, but Campus Connect returned 0 weekly slots. Re-sync with the v1.3.4 extension or view your enrolled subjects in Attendance."
+                  right={
+                    <button className="vm-btn tonal" onClick={() => pushScreen("attendance")}>
+                      Attendance
+                    </button>
+                  }
+                />
+              ) : (
+                <SectionCard
+                  title="No classes scheduled"
+                  subtitle="Free day / self-study in your Campus Connect timetable"
+                />
+              )
             ) : (
               <div>
                 <div className="list-group-header" style={{ paddingLeft: 2, paddingRight: 2 }}>
