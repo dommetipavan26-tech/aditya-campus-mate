@@ -150,7 +150,7 @@ export function buildSnapshotFromLivePayload(
     }
   }
 
-  const attendance: AttendanceCourse[] = Array.isArray(payload.attendance)
+  const rawAttendance: AttendanceCourse[] = Array.isArray(payload.attendance)
     ? payload.attendance
         .filter((a) => a && typeof a === "object")
         .map((a, idx) => ({
@@ -170,6 +170,15 @@ export function buildSnapshotFromLivePayload(
           history: Array.isArray(a.history) ? a.history : [],
         }))
     : [];
+
+  const seenAtt = new Set<string>();
+  const attendance: AttendanceCourse[] = [];
+  for (const row of rawAttendance) {
+    const id = `${row.code.toUpperCase()}|${row.name.toLowerCase()}`;
+    if (seenAtt.has(id)) continue;
+    seenAtt.add(id);
+    attendance.push(row);
+  }
 
   const timetable: TimetableSlot[] = Array.isArray(payload.timetable)
     ? payload.timetable

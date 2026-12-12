@@ -662,3 +662,15 @@ test("parseTimetableHtml supports TimeTableReport Period headers and skips lunch
   assert.equal(tt.slots[1].period, 4);
   assert.equal(tt.slots[1].abbr, "JP");
 });
+
+test("parseProfileHtml deduplicates repeated attendance tables in combined HTML", () => {
+  const attTbl = `
+    <table>
+      <tr><td>Sl.No.</td><td>Course</td><td>Faculty</td><td>Held</td><td>Attend</td><td>%</td></tr>
+      <tr><td>1</td><td>2501CS11-Theory Of Computation</td><td>4017-DR. SAMPLE</td><td>30</td><td>27</td><td>90.00</td></tr>
+    </table>
+  `;
+  const res = P.parseProfileHtml(attTbl + attTbl + attTbl);
+  assert.equal(res.attendance.length, 1);
+  assert.equal(res.attendance[0].code, "2501CS11");
+});

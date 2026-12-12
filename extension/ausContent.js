@@ -216,10 +216,14 @@
         }
       }
 
-      // Also collect any visible/populated tabpanels in case the portal loaded them asynchronously
+      // Also collect any visible/populated tabpanels not already captured
+      const seenSet = new Set(capturedChunks.map((c) => c.trim()));
       for (const p of doc.querySelectorAll('[role="tabpanel"], .ui-accordion-content')) {
         const html = p.innerHTML.trim();
-        if (html.length > 40) capturedChunks.push(html);
+        if (html.length > 40 && !seenSet.has(html)) {
+          seenSet.add(html);
+          capturedChunks.push(html);
+        }
       }
     } catch {
       // Never let UI expansion break the sync.
