@@ -915,9 +915,9 @@ export function ExamsScreen() {
           <>
             {snapshot.examScheduleBlocked401 ? (
               <SectionCard
-                title="Exam timetable not published (HTTP 401)"
-                subtitle="Campus Connect's studentexamtimetable.aspx/ShowStudentData returned 401 for this semester/window."
-                right={<StatusChip label="401 Fallback" tone="warning" />}
+                title="No upcoming exams scheduled"
+                subtitle="Exam dates haven't been published on Campus Connect yet. They'll appear here automatically once announced."
+                right={<StatusChip label="Not Published" tone="neutral" />}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 10 }}>
                   <AlertTriangle size={16} color="var(--warning)" />
