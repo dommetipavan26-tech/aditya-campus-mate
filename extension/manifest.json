@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aditya Mate — Campus Connect Sync",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "description": "Reads your active Aditya University Campus Connect session (info.aec.edu.in/aus) locally and syncs timetable, attendance, marks, grades, exams & syllabus into Aditya Mate.",
   "permissions": ["storage", "tabs"],
   "host_permissions": ["https://info.aec.edu.in/*"],

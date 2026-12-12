@@ -333,6 +333,10 @@
           const pctRaw = parseFloat(cells[idxPct >= 0 ? idxPct : 5]?.text || "");
           const percent = Number.isFinite(pctRaw) ? pctRaw : held > 0 ? Number(((attended / held) * 100).toFixed(2)) : 0;
           const slNo = parseInt(cells[idxSl >= 0 ? idxSl : 0]?.text || "", 10) || attendance.length + 1;
+          const dedupKey = `${code.toUpperCase()}|${name.toLowerCase()}`;
+          if (attendance.some((a) => `${a.code.toUpperCase()}|${a.name.toLowerCase()}` === dedupKey)) {
+            continue;
+          }
 
           attendance.push({
             slNo,
