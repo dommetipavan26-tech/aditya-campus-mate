@@ -227,6 +227,54 @@
     return capturedChunks;
   }
 
+  async function readUrlViaHiddenIframe(url, readyCheck, maxWaitMs) {
+    const t0 = performance.now();
+    let hidden = null;
+    try {
+      hidden = document.createElement("iframe");
+      hidden.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+      hidden.setAttribute("aria-hidden", "true");
+      const loaded = new Promise((resolve) => {
+        const timer = window.setTimeout(() => resolve(false), 6000);
+        hidden.onload = () => {
+          window.clearTimeout(timer);
+          resolve(true);
+        };
+        hidden.onerror = () => {
+          window.clearTimeout(timer);
+          resolve(false);
+        };
+      });
+      hidden.src = url;
+      document.body?.appendChild(hidden);
+      const ok = await loaded;
+      if (!ok || !hidden.contentDocument) {
+        return { html: "", durationMs: Math.round(performance.now() - t0) };
+      }
+      const started = performance.now();
+      const waitBudget = maxWaitMs || 3500;
+      while (performance.now() - started < waitBudget) {
+        const htmlNow = hidden.contentDocument.documentElement?.outerHTML || "";
+        if (typeof readyCheck === "function" && readyCheck(htmlNow, hidden.contentDocument)) {
+          return { html: htmlNow, durationMs: Math.round(performance.now() - t0) };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      return {
+        html: hidden.contentDocument.documentElement?.outerHTML || "",
+        durationMs: Math.round(performance.now() - t0),
+      };
+    } catch {
+      return { html: "", durationMs: Math.round(performance.now() - t0) };
+    } finally {
+      try {
+        hidden?.remove();
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+
   /**
    * Read the live StudentProfile.aspx accordion HTML — first from an already
    * loaded #capIframeId iframe on StudentMaster.aspx, otherwise by briefly
@@ -614,6 +662,38 @@
         }
       } catch {
         // best-effort fallback
+      }
+    }
+
+    if (timetableResult.slots.length === 0) {
+      for (const [label, url] of [
+        ["choose timetable iframe", TIMETABLE_URL],
+        ["timetable report iframe", TIMETABLE_REPORT_URL],
+      ]) {
+        try {
+          step("3/7 Reading timetable iframe...");
+          sourcesTried.push(label);
+          const ttFrame = await readUrlViaHiddenIframe(
+            url,
+            (htmlNow) => P.parseTimetableHtml(htmlNow, profileResult.attendance).slots.length > 0,
+            4000
+          );
+          if (ttFrame.html) {
+            const parsedFrame = P.parseTimetableHtml(ttFrame.html, profileResult.attendance);
+            if (parsedFrame.slots.length > 0) {
+              timetableResult = parsedFrame;
+              syncLog.push({
+                endpoint: `IFRAME ${new URL(url).pathname} (${label})`,
+                statusCode: 200,
+                durationMs: ttFrame.durationMs,
+                summary: `Mapped ${parsedFrame.slots.length} weekly slots`,
+              });
+              break;
+            }
+          }
+        } catch {
+          // best-effort fallback
+        }
       }
     }
 
