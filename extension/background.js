@@ -45,6 +45,26 @@ async function sendCollect(tabId) {
   throw lastErr || new Error("Campus Connect tab is not ready for sync");
 }
 
+function waitForTabComplete(tabId, timeoutMs) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    function onUpdated(id, info) {
+      if (id === tabId && info.status === "complete") {
+        clearTimeout(timer);
+        finish();
+      }
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+  });
+}
+
 async function autoSyncIfStale(maxAgeH) {
   if (autoSyncInFlight) return { ok: false, reason: "already-syncing" };
   autoSyncInFlight = true;
@@ -66,7 +86,8 @@ async function autoSyncIfStale(maxAgeH) {
       const created = await chrome.tabs.create({ url: PORTAL_HOME_URL, active: false });
       createdTabId = created?.id ?? null;
       if (createdTabId == null) return { ok: false, reason: "tab-create-failed" };
-      await sleep(1500); // let document_idle content scripts inject
+      await waitForTabComplete(createdTabId, 6000);
+      await sleep(350); // let document_idle content scripts finish attaching
       tab = { id: createdTabId };
     }
     const resp = await sendCollect(tab.id);

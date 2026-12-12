@@ -68,7 +68,34 @@
   }
 
   /**
-   * Finds balanced `<tagName ...>...</tagName>` spans (handles nested tags cleanly).
+   * Finds the balanced `<tagName ...>...</tagName>` block starting at `start`.
+   */
+  function findBalancedTagAt(html, lower, start, openToken, closeToken) {
+    let depth = 0;
+    let scan = start;
+    while (scan < lower.length) {
+      const nextOpen = lower.indexOf(openToken, scan);
+      const nextClose = lower.indexOf(closeToken, scan);
+      if (nextClose === -1) return -1;
+
+      if (nextOpen !== -1 && nextOpen < nextClose) {
+        const ch = lower[nextOpen + openToken.length] || "";
+        if (/[\s>]/.test(ch)) depth++;
+        scan = nextOpen + openToken.length;
+      } else {
+        depth--;
+        const closeEnd = nextClose + closeToken.length;
+        scan = closeEnd;
+        if (depth <= 0) return closeEnd;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Finds balanced `<tagName ...>...</tagName>` spans, INCLUDING nested inner
+   * tags (critical for ASP.NET WebForms pages that wrap every data table inside
+   * an outer `<table class="gvStyle">` layout shell).
    */
   function findTagBlocks(html, tagName) {
     const blocks = [];
@@ -86,36 +113,18 @@
         continue;
       }
 
-      let depth = 0;
-      let scan = start;
-      let end = -1;
-      while (scan < lower.length) {
-        const nextOpen = lower.indexOf(openToken, scan);
-        const nextClose = lower.indexOf(closeToken, scan);
-        if (nextClose === -1) break;
-
-        if (nextOpen !== -1 && nextOpen < nextClose) {
-          const ch = lower[nextOpen + openToken.length] || "";
-          if (/[\s>]/.test(ch)) depth++;
-          scan = nextOpen + openToken.length;
-        } else {
-          depth--;
-          const closeEnd = nextClose + closeToken.length;
-          scan = closeEnd;
-          if (depth <= 0) {
-            end = closeEnd;
-            break;
-          }
-        }
+      const end = findBalancedTagAt(html, lower, start, openToken, closeToken);
+      if (end === -1) {
+        cursor = start + openToken.length;
+        continue;
       }
-
-      if (end === -1) break;
       blocks.push({
         start,
         end,
         raw: html.slice(start, end),
       });
-      cursor = end;
+      // Advance past only the opening token so nested inner <table>s are also found!
+      cursor = start + openToken.length;
     }
     return blocks;
   }
@@ -145,12 +154,12 @@
         continue;
       }
       if (tableDepth === 0 && lower.startsWith("<tr", i) && /[\s>]/.test(lower[i + 3] || "")) {
-        const rowBlocks = findTagBlocks(inner.slice(i), "tr");
-        if (rowBlocks.length > 0 && rowBlocks[0].start === 0) {
-          const rowRaw = rowBlocks[0].raw;
+        const rowEnd = findBalancedTagAt(inner, lower, i, "<tr", "</tr>");
+        if (rowEnd !== -1) {
+          const rowRaw = inner.slice(i, rowEnd);
           const cells = extractRowCells(rowRaw);
           if (cells.length > 0) directRows.push(cells);
-          i += rowBlocks[0].end;
+          i = rowEnd;
           continue;
         }
       }
@@ -279,7 +288,21 @@
       const rows = extractTableRows(tbl.raw);
       if (rows.length === 0) continue;
 
-      const headerTexts = rows[0].map((c) => c.text.toLowerCase());
+      // Some portal tables (e.g. PERFORMANCE Past grade cards) put a 1-cell
+      // semester banner in rows[0] ("I Semester") and column headers in rows[1].
+      let headerRowIdx = 0;
+      if (rows.length > 1 && rows[0].length <= 2 && rows[1].length >= 3) {
+        const r1Joined = rows[1].map((c) => c.text.toLowerCase()).join(" | ");
+        if (
+          r1Joined.includes("course code") ||
+          r1Joined.includes("sub code") ||
+          (r1Joined.includes("course") && r1Joined.includes("held") && r1Joined.includes("attend")) ||
+          r1Joined.includes("exam/subject")
+        ) {
+          headerRowIdx = 1;
+        }
+      }
+      const headerTexts = rows[headerRowIdx].map((c) => c.text.toLowerCase());
       const joinedHeader = headerTexts.join(" | ");
 
       // 1. Attendance table (Sl.No | Course | Faculty | Held | Attend | %)
@@ -295,7 +318,7 @@
         const idxAttend = headerTexts.findIndex((h) => h.includes("attend"));
         const idxPct = headerTexts.findIndex((h) => h.includes("%") || h.includes("per"));
 
-        for (let r = 1; r < rows.length; r++) {
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
           const cells = rows[r];
           const first = (cells[0]?.text || "").toLowerCase();
           if (first.includes("total") || cells.length < 5) continue;
@@ -337,8 +360,10 @@
         joinedHeader.includes("grade") &&
         joinedHeader.includes("credit")
       ) {
+        const bannerText = headerRowIdx > 0 ? rows[0].map((c) => c.text).join(" ") : "";
         const beforeChunk = stripTags(html.slice(Math.max(0, tbl.start - 500), tbl.start));
-        const semMatches = [...beforeChunk.matchAll(/((?:VIII|VII|VI|IV|V|III|II|I|\d+(?:st|nd|rd|th)?)\s*Semester|Semester\s*[-:]?\s*(?:VIII|VII|VI|IV|V|III|II|I|\d+))/gi)];
+        const semSearchText = `${beforeChunk} ${bannerText}`;
+        const semMatches = [...semSearchText.matchAll(/((?:VIII|VII|VI|IV|V|III|II|I|\d+(?:st|nd|rd|th)?)\s*Semester|Semester\s*[-:]?\s*(?:VIII|VII|VI|IV|V|III|II|I|\d+))/gi)];
         const semName = semMatches.length > 0 ? semMatches[semMatches.length - 1][1].replace(/\s+/g, " ").trim() : `Semester ${semCounter}`;
         const semId = semesterNameToId(semName, semCounter++);
 
@@ -348,7 +373,7 @@
         const idxGp = headerTexts.findIndex((h) => h.includes("point") || h === "gp");
         const idxCred = headerTexts.findIndex((h) => h.includes("credit"));
         const idxRes = headerTexts.findIndex((h) => h.includes("result") || h.includes("status"));
-        const examMonthHeader = rows[0][3]?.text || "";
+        const examMonthHeader = rows[headerRowIdx][3]?.text || "";
 
         const courses = [];
         let sgpa = 0;
@@ -357,7 +382,7 @@
         let passed = 0;
         let failed = 0;
 
-        for (let r = 1; r < rows.length; r++) {
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
           const cells = rows[r];
           const rowJoined = cells.map((c) => c.text).join(" ");
           const sgpaMatch = rowJoined.match(/SGPA\s*[:\-]?\s*(\d+(?:\.\d+)?)/i);
@@ -430,14 +455,30 @@
       }
 
       // 3. Internal Marks Matrix inside ShowStudentProfileNew or MarksReport
-      if (
+      // Supports both orientations:
+      //   (a) Columns = IE-I, IE-2, L.A, CIE; Rows = subjects
+      //   (b) Transposed (real AUS portal): Row 0 = Exam/Subject | SUB1 | SUB2; Col 0 = IE-I, IE-2, CIE...
+      const isClassicMarks =
         headerTexts.some((h) => h.includes("ie-i") || h === "ie1" || h.includes("cie")) &&
-        headerTexts.some((h) => h.includes("exam") || h.includes("subject") || h.includes("course"))
-      ) {
+        headerTexts.some((h) => h.includes("exam") || h.includes("subject") || h.includes("course"));
+      const isTransposedMarks =
+        !isClassicMarks &&
+        headerTexts.length >= 2 &&
+        (headerTexts[0].includes("exam") || headerTexts[0].includes("subject")) &&
+        rows
+          .slice(headerRowIdx + 1)
+          .some((r) => /^(?:ie[\-\s]*[12i]|l\.?a|d\.?d|l\.?t|cie|mid)/i.test((r[0]?.text || "").trim()));
+      if (isClassicMarks || isTransposedMarks) {
         const beforeChunk = stripTags(html.slice(Math.max(0, tbl.start - 400), tbl.start));
         const semMatches = [...beforeChunk.matchAll(/((?:VIII|VII|VI|IV|V|III|II|I|\d+(?:st|nd|rd|th)?)\s*Semester)/gi)];
-        const semId = semMatches.length > 0 ? semesterNameToId(semMatches[semMatches.length - 1][1], 1) : "sem_cur";
-        const parsedMarks = parseInternalMarksMatrixRows(rows, semId);
+        const baseSemId =
+          semMatches.length > 0
+            ? semesterNameToId(semMatches[semMatches.length - 1][1], Object.keys(internalMarksParsed).length + 1)
+            : `sem_${Object.keys(internalMarksParsed).length + 1}`;
+        const semId = internalMarksParsed[baseSemId]
+          ? `${baseSemId}_${Object.keys(internalMarksParsed).length + 1}`
+          : baseSemId;
+        const parsedMarks = parseInternalMarksMatrixRows(rows.slice(headerRowIdx), semId, isTransposedMarks);
         if (parsedMarks.length > 0) {
           internalMarksParsed[semId] = parsedMarks;
         }
@@ -490,21 +531,26 @@
         }
         for (let c = 0; c < row.length; ) {
           const rawKey = row[c].text.replace(/[:*]+$/g, "").trim();
-          if (!rawKey) {
+          if (!rawKey || /^[:\-–]+$/.test(rawKey)) {
             c += 1;
             continue;
           }
+          // Skip a standalone separator cell like `<td style="width:1%">:</td>`
+          let valIdx = c + 1;
+          if (valIdx < row.length && /^[:\-–\s]*$/.test(row[valIdx].text) && valIdx + 1 < row.length) {
+            valIdx += 1;
+          }
           if (SENSITIVE_KEY_RE.test(rawKey)) {
-            c += c + 1 < row.length ? 2 : 1;
+            c = valIdx < row.length ? valIdx + 1 : c + 1;
             continue;
           }
           const matchedRule = BIO_ALLOWLIST.find(([re]) => re.test(rawKey));
-          if (matchedRule && c + 1 < row.length) {
-            const rawVal = row[c + 1].text.replace(/^[:\-]\s*/, "").trim();
+          if (matchedRule && valIdx < row.length) {
+            const rawVal = row[valIdx].text.replace(/^[:\-]\s*/, "").trim();
             if (rawVal && !profile[matchedRule[1]]) {
               profile[matchedRule[1]] = rawVal;
             }
-            c += 2;
+            c = valIdx + 1;
           } else {
             c += 1;
           }
@@ -535,12 +581,53 @@
     return { profile, attendance, gradeSemesters, internalMarksParsed, backlogs, outings, profilePhotoSrc };
   }
 
-  function parseInternalMarksMatrixRows(rows, semesterId) {
+  function parseInternalMarksMatrixRows(rows, semesterId, isTransposed) {
     if (!rows || rows.length < 2) return [];
     const headers = rows[0].map((c) => c.text.trim());
     const colStart = 1; // col 0 is Exam/Subject
-    const examTitles = headers.slice(colStart);
 
+    if (isTransposed) {
+      const subjectHeaders = headers.slice(colStart);
+      const courses = [];
+      for (let s = 0; s < subjectHeaders.length; s++) {
+        const subjRaw = subjectHeaders[s];
+        if (!subjRaw || /^(total|sl\.?no)$/i.test(subjRaw)) continue;
+        const { code, name } = splitCodeAndName(subjRaw);
+        const isLab = isLikelyLab(code, name);
+        const assessments = [];
+        for (let r = 1; r < rows.length; r++) {
+          const cells = rows[r];
+          const title = (cells[0]?.text || "").trim();
+          if (!title || /^(total|sl\.?no)$/i.test(title)) continue;
+          const rawCell = cells[colStart + s]?.text;
+          if (rawCell == null || rawCell.trim() === "") continue;
+          const parsed = parseScoreCell(rawCell);
+          const max = /cie/i.test(title) ? 40 : /ie/i.test(title) ? 30 : 10;
+          const weightage = /cie/i.test(title) ? 40 : /ie/i.test(title) ? 15 : 5;
+          assessments.push({
+            title,
+            scored: parsed.scored,
+            max,
+            weightage,
+            weightedScored: parsed.scored != null ? Number(((parsed.scored / max) * weightage).toFixed(2)) : null,
+            status: parsed.status,
+          });
+        }
+        if (assessments.length > 0) {
+          courses.push({
+            semesterId,
+            code,
+            abbr: subjRaw.length <= 12 ? subjRaw : makeCourseAbbr(name),
+            name,
+            isLab,
+            assessments,
+          });
+        }
+      }
+      return courses;
+    }
+
+    const examTitles = headers.slice(colStart);
     const courses = [];
     for (let r = 1; r < rows.length; r++) {
       const cells = rows[r];
@@ -584,18 +671,55 @@
     return { gradeSemesters, marksBySemester: internalMarksParsed };
   }
 
-  function parseTimetableHtml(html, attendanceCourses) {
+  function parseTimetableHtml(rawInput, attendanceCourses) {
+    const html = unwrapPageMethodD(rawInput);
     const tables = findTagBlocks(html, "table");
-    const target = tables.find((t) => {
+
+    let target = null;
+    let targetRows = [];
+    let headerRowIdx = 0;
+
+    for (const t of tables) {
       const rows = extractTableRows(t.raw);
-      if (rows.length === 0) return false;
-      const firstHeader = rows[0].map((c) => c.text.toLowerCase()).join("|");
-      return firstHeader.includes("day") && (firstHeader.includes("1") || firstHeader.includes("09:30"));
-    });
+      if (rows.length < 2) continue;
+      for (let h = 0; h < Math.min(3, rows.length); h++) {
+        // Real timetable header rows have at least 3 columns (Day + periods),
+        // never a 1-cell ASP.NET outer layout wrapper row.
+        if (rows[h].length < 3) continue;
+        const hdr = rows[h].map((c) => c.text.toLowerCase()).join("|");
+        if (hdr.includes("day") && (hdr.includes("period") || hdr.includes("09:30") || /\b1\b/.test(hdr))) {
+          if (!target || t.raw.length < target.raw.length) {
+            target = t;
+            targetRows = rows;
+            headerRowIdx = h;
+          }
+          break;
+        }
+      }
+    }
 
     if (!target) return { slots: [], legendMap: {} };
 
-    // Extract Legend text appearing in the HTML below the timetable grid
+    const rows = targetRows;
+    const headerCells = rows[headerRowIdx];
+    // Map each column index to its real period number (1..7), skipping lunch/break columns
+    const colToPeriod = new Map();
+    const hasExplicitPeriodHeaders = headerCells.some((c, idx) => idx > 0 && /period\s*\d+/i.test(c.text));
+    if (hasExplicitPeriodHeaders) {
+      for (let c = 1; c < headerCells.length; c++) {
+        const m = headerCells[c].text.match(/period\s*(\d+)/i);
+        if (m) {
+          const pNum = parseInt(m[1], 10);
+          if (pNum >= 1 && pNum <= 7) colToPeriod.set(c, pNum);
+        }
+      }
+    } else {
+      for (let c = 1; c < headerCells.length && c <= 7; c++) {
+        colToPeriod.set(c, c);
+      }
+    }
+
+    // Extract Legend text from both non-day rows inside #tbldetails AND HTML below the table
     const afterTableHtml = html.slice(target.end, Math.min(html.length, target.end + 8000));
     const afterText = decodeEntities(
       afterTableHtml
@@ -603,13 +727,17 @@
         .replace(/<br\s*\/?>/gi, "\n")
         .replace(/<[^>]+>/g, " ")
     );
+    const legendCandidateLines = [
+      ...rows.slice(headerRowIdx + 1).map((r) => r.map((c) => c.text).join(" ")),
+      ...afterText.split(/\r?\n/),
+    ];
 
     const legendMap = {};
-    for (const rawLine of afterText.split(/\r?\n/)) {
+    for (const rawLine of legendCandidateLines) {
       const line = rawLine.replace(/\s+/g, " ").trim();
       if (!line) continue;
-      // Pattern: "Theory Of Computation(TOC), DR. PHANI SRIDHAR ADDEPALLI- | Building, Room"
-      const m = line.match(/^(.+?)\(([A-Za-z0-9&\-\+\/]{2,12})\)\s*,\s*([^|]+?)(?:\|\s*(.*))?$/);
+      // Pattern: "Theory Of Computation(TOC), DR. FACULTY- | Building, Room"
+      const m = line.match(/^(.+?)\(([A-Za-z0-9&\-\+\/\.]{2,14})\)\s*,\s*([^|]+?)(?:\|\s*(.*))?$/);
       if (m) {
         const courseName = m[1].trim();
         const abbr = m[2].trim();
@@ -652,18 +780,20 @@
       saturday: "Sat",
     };
 
-    const rows = extractTableRows(target.raw);
     const slots = [];
-    for (let r = 1; r < rows.length; r++) {
+    for (let r = headerRowIdx + 1; r < rows.length; r++) {
       const cells = rows[r];
       if (cells.length < 2) continue;
       const dayKey = cells[0].text.toLowerCase().replace(/[^a-z]/g, "");
       const day = DAY_ALIASES[dayKey];
       if (!day) continue;
 
-      for (let p = 1; p < cells.length && p <= 7; p++) {
-        let cellText = cells[p].text
+      for (let c = 1; c < cells.length; c++) {
+        const p = colToPeriod.get(c);
+        if (!p) continue;
+        let cellText = cells[c].text
           .replace(/^\d{1,2}:\d{2}\s*(?:AM|PM)?\s*-\s*\d{1,2}:\d{2}\s*(?:AM|PM)?\s*/i, "")
+          .replace(/^[\s|:\-–]+/, "")
           .trim();
         if (!cellText || cellText === "-" || /^free$/i.test(cellText)) continue;
 
@@ -772,7 +902,12 @@
         const date = normalizeDateToIso(startRaw);
         if (!date) continue;
         const endDate = normalizeDateToIso(endRaw);
-        const title = (idxTitle >= 0 ? cells[idxTitle]?.text : cells[cells.length - 1]?.text) || "Academic Event";
+        const title =
+          idxTitle >= 0
+            ? cells[idxTitle]?.text || "Academic Event"
+            : endDate && endDate !== date
+              ? "Semester Classwork"
+              : "Academic Event";
 
         let kind = "event";
         if (/holiday|pongal|sankranti|republic|independence|dussehra|diwali|vacation|christmas/i.test(title)) {
@@ -781,7 +916,7 @@
           kind = "lab_exam";
         } else if (/mid|exam|spell|semester\s*end/i.test(title)) {
           kind = "exam";
-        } else if (/commencement|reopen|begin/i.test(title)) {
+        } else if (/commencement|reopen|begin|classwork/i.test(title)) {
           kind = "start";
         } else if (/last\s*instruction|closure/i.test(title)) {
           kind = "end";
@@ -796,10 +931,11 @@
       }
     }
 
-    const sortedDates = events.map((e) => e.date).sort();
+    const startDates = events.map((e) => e.date).filter(Boolean).sort();
+    const endDates = events.map((e) => e.endDate || e.date).filter(Boolean).sort();
     const calendarRange = {
-      start: sortedDates[0] || "",
-      end: sortedDates[sortedDates.length - 1] || "",
+      start: startDates[0] || "",
+      end: endDates[endDates.length - 1] || "",
     };
     return { calendarRange, calendarEvents: events };
   }
@@ -876,7 +1012,7 @@
     const out = { name: "", photoSrc: "", links: {} };
     if (!src) return out;
 
-    // Greeting header: "Hi...PERI SRILAKSHMI VAISHNAVI"
+    // Greeting header: "Hi...SAMPLE STUDENT"
     const nameM = src.match(/Hi\s*(?:\.{2,}|…)\s*([^<]{3,80})/i);
     if (nameM) {
       const name = decodeEntities(nameM[1])
