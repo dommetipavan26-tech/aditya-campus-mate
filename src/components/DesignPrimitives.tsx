@@ -408,7 +408,16 @@ export function FloatingNavBar() {
             <button
               key={tabId}
               className={`floating-nav-item ${isActive ? "active" : ""}`}
-              onClick={() => navigateTab(tabId)}
+              onClick={() => {
+                if (!isActive && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+                  try {
+                    navigator.vibrate(8);
+                  } catch {
+                    // Ignore unsupported/blocked vibration calls
+                  }
+                }
+                navigateTab(tabId);
+              }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 pushScreen("tabs");
@@ -882,6 +891,7 @@ export function ModalSheet({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-drag-handle" aria-hidden="true" />
         <div
           style={{
             display: "flex",
