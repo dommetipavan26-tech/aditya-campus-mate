@@ -19,7 +19,9 @@ import {
   RotateCcw,
   Sparkles,
   SunMoon,
+  Trash2,
   TriangleAlert,
+  Upload,
   Vibrate,
   WandSparkles,
   Wrench,
@@ -50,6 +52,9 @@ export function MoreScreen() {
   const {
     settings,
     snapshot,
+    livePayload,
+    importLiveSyncFile,
+    clearLiveSyncPayload,
     updateSettings,
     showToast,
     pushScreen,
@@ -61,6 +66,16 @@ export function MoreScreen() {
   } = useApp();
 
   const curPresetId = settings.designConfig.presetId;
+  const isLive = Boolean(livePayload && settings.snapshotId === "live");
+
+  const handleUploadJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (await importLiveSyncFile(file)) {
+      navigateTab("timetable");
+    }
+  };
 
   const groups: ("Classes" | "Exams & results" | "Campus" | "Tools")[] = [
     "Classes",
@@ -208,6 +223,54 @@ export function MoreScreen() {
                 </button>
               );
             })}
+          </div>
+        </SectionCard>
+
+        {/* Campus Connect Sync Card (1-tap .json upload & live status on mobile) */}
+        <SectionCard style={{ padding: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 13.5 }}>Campus Connect Data</div>
+              <div className="nums" style={{ fontSize: 12, color: "var(--muted-fg)", marginTop: 2 }}>
+                {isLive
+                  ? `Live synced · ${livePayload?.profile?.rollNo || "AUS"}`
+                  : "Sample preview · Upload .adityamate.json"}
+              </div>
+            </div>
+            <StatusChip label={isLive ? "Live" : "Demo"} tone={isLive ? "success" : "neutral"} />
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+            <label
+              className="vm-btn tonal"
+              style={{ flex: 1, minHeight: 36, padding: "6px 12px", fontSize: 12.5, cursor: "pointer" }}
+            >
+              <Upload size={14} /> {isLive ? "Switch .json" : "Upload .json"}
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleUploadJson}
+                style={{ display: "none" }}
+              />
+            </label>
+            {isLive ? (
+              <button
+                type="button"
+                className="vm-btn outline"
+                onClick={clearLiveSyncPayload}
+                style={{ minHeight: 36, padding: "6px 12px", fontSize: 12.5 }}
+              >
+                <Trash2 size={14} /> Clear
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="vm-btn outline"
+                onClick={() => pushScreen("sandbox")}
+                style={{ minHeight: 36, padding: "6px 12px", fontSize: 12.5 }}
+              >
+                Sync Guide
+              </button>
+            )}
           </div>
         </SectionCard>
 

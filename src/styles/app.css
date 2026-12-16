@@ -868,23 +868,7 @@ textarea {
   }
 
   .test-ribbon {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    justify-content: flex-start;
-    padding: calc(6px + env(safe-area-inset-top)) 10px 6px;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .test-ribbon::-webkit-scrollbar {
-    display: none;
-  }
-
-  .test-ribbon-group {
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-    gap: 6px;
+    display: none !important;
   }
 
   .app-stage {
@@ -898,14 +882,12 @@ textarea {
     max-height: none;
     height: 100%;
     border-radius: 0;
-    border-left: none;
-    border-right: none;
-    border-bottom: none;
+    border: none;
     box-shadow: none;
   }
 
   .top-bar {
-    padding: calc(10px * var(--density-scale)) 12px 8px;
+    padding: calc(10px * var(--density-scale) + env(safe-area-inset-top)) 14px 8px;
   }
 
   .page-title {
