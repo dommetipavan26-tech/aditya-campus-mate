@@ -180,20 +180,45 @@ export function buildSnapshotFromLivePayload(
     attendance.push(row);
   }
 
+  const splitVenueFromFaculty = (rawFac: string, rawBld: string, rawRm: string) => {
+    let faculty = rawFac.trim();
+    let building = rawBld.trim();
+    let room = rawRm.trim();
+    if (!room && faculty) {
+      const m = faculty.match(/^(.+?)\s+-\s+(.+)$/);
+      if (m) {
+        const venuePart = m[2].trim();
+        if (venuePart.includes(",")) {
+          const parts = venuePart.split(",").map((s) => s.trim()).filter(Boolean);
+          faculty = m[1].trim();
+          building = building || parts[0] || "";
+          room = parts.slice(1).join(", ");
+        } else if (/^[A-Za-z]{1,4}[-.\s]?\d+[A-Za-z0-9-]*$/i.test(venuePart)) {
+          faculty = m[1].trim();
+          room = venuePart;
+        }
+      }
+    }
+    return { faculty, building, room };
+  };
+
   const timetable: TimetableSlot[] = Array.isArray(payload.timetable)
     ? payload.timetable
         .filter((t) => t && typeof t === "object" && Boolean(t.day))
-        .map((t) => ({
-          day: t.day,
-          period: asNum(t.period, 1),
-          abbr: asStr(t.abbr, asStr(t.courseCode, "CLS")),
-          courseCode: asStr(t.courseCode),
-          courseName: asStr(t.courseName, asStr(t.abbr, "Class")),
-          faculty: asStr(t.faculty),
-          building: asStr(t.building),
-          room: asStr(t.room),
-          isLab: Boolean(t.isLab),
-        }))
+        .map((t) => {
+          const parsedVenue = splitVenueFromFaculty(asStr(t.faculty), asStr(t.building), asStr(t.room));
+          return {
+            day: t.day,
+            period: asNum(t.period, 1),
+            abbr: asStr(t.abbr, asStr(t.courseCode, "CLS")),
+            courseCode: asStr(t.courseCode),
+            courseName: asStr(t.courseName, asStr(t.abbr, "Class")),
+            faculty: parsedVenue.faculty,
+            building: parsedVenue.building,
+            room: parsedVenue.room,
+            isLab: Boolean(t.isLab),
+          };
+        })
     : [];
 
   const syncedDate = payload.syncedAt ? new Date(payload.syncedAt) : new Date();
