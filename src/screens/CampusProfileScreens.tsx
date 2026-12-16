@@ -559,8 +559,8 @@ export function ProfileScreen() {
                 <InfoCell label="Joining Date" value={p.joiningDate} />
                 <InfoCell label="Seat / Entrance" value={`${p.seatType} · ${p.entranceType}`} />
                 <InfoCell label="APAAR / ABC ID" value={p.apaarId} />
-                <InfoCell label="Transport" value={p.transportHalt} icon={<MapPin size={13} />} />
-                <InfoCell label="University Email" value={p.collegeEmail} icon={<Mail size={13} />} />
+                <InfoCell label="Transport" value={p.transportHalt} icon={<MapPin size={13} />} fullWidth />
+                <InfoCell label="University Email" value={p.collegeEmail} icon={<Mail size={13} />} fullWidth />
               </div>
             </SectionCard>
 
@@ -595,11 +595,28 @@ export function ProfileScreen() {
   );
 }
 
-function InfoCell({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
+function InfoCell({
+  label,
+  value,
+  icon,
+  fullWidth,
+}: {
+  label: string;
+  value: string;
+  icon?: React.ReactNode;
+  fullWidth?: boolean;
+}) {
   return (
-    <div style={{ padding: "8px 10px", borderRadius: 12, background: "var(--surface)" }}>
+    <div
+      style={{
+        padding: "8px 10px",
+        borderRadius: 12,
+        background: "var(--surface)",
+        gridColumn: fullWidth ? "1 / -1" : undefined,
+      }}
+    >
       <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>{label}</div>
-      <div style={{ fontWeight: 700, marginTop: 2, display: "flex", alignItems: "center", gap: 4, wordBreak: "break-word" }}>
+      <div style={{ fontWeight: 700, marginTop: 2, display: "flex", alignItems: "center", gap: 6, wordBreak: "break-word" }}>
         {icon}
         <span>{value}</span>
       </div>
