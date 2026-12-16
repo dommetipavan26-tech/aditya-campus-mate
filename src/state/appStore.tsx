@@ -833,16 +833,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return settings.navTabs.includes("more") ? "more" : firstTab;
   }, [currentScreen, settings.navTabs]);
 
+  // Sync in-app route stack with browser History API so hardware/Android Back
+  // returns to the previous screen instead of exiting the app.
+  useEffect(() => {
+    try {
+      const existing = window.history.state;
+      if (!existing || !Array.isArray(existing.adityaMateStack)) {
+        window.history.replaceState({ ...existing, adityaMateStack: routeStack }, "");
+      }
+    } catch {
+      // Ignore restricted history contexts
+    }
+
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as { adityaMateStack?: unknown } | null;
+      if (state && Array.isArray(state.adityaMateStack) && state.adityaMateStack.length > 0) {
+        setRouteStack(state.adityaMateStack as ScreenId[]);
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+    // Run once on mount; routeStack updates push explicitly below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const navigateTab = (tab: ScreenId) => {
-    setRouteStack([tab]);
+    setRouteStack((prev) => {
+      const next: ScreenId[] = [tab];
+      if (prev.length === 1 && prev[0] === tab) return prev;
+      try {
+        window.history.pushState({ adityaMateStack: next }, "");
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
   };
 
   const pushScreen = (screen: ScreenId) => {
-    setRouteStack((prev) => (prev[prev.length - 1] === screen ? prev : [...prev, screen]));
+    setRouteStack((prev) => {
+      if (prev[prev.length - 1] === screen) return prev;
+      const next: ScreenId[] = [...prev, screen];
+      try {
+        window.history.pushState({ adityaMateStack: next }, "");
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
   };
 
   const popScreen = () => {
-    setRouteStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+    setRouteStack((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.slice(0, -1);
+      try {
+        window.history.replaceState({ adityaMateStack: next }, "");
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
   };
 
   const refreshAll = () => {
