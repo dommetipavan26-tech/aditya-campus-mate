@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Columns2, MapPin, Printer, User } from "lucide-react";
-import { buildDayBlocks, MergedTimetableBlock } from "../data/adityaAnalytics";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Coffee, Columns2, MapPin, Printer, User } from "lucide-react";
+import { attendanceGoalSplit, buildDayBlocks, MergedTimetableBlock } from "../data/adityaAnalytics";
 import { DayCode } from "../data/adityaTypes";
 import { useApp } from "../state/appStore";
 import {
@@ -666,6 +666,9 @@ export function TimetableScreen() {
 
                 <div style={{ display: "flex", flexDirection: "column" }}>
                   {dayBlocks.map((b, idx) => {
+                    const prev = idx > 0 ? dayBlocks[idx - 1] : null;
+                    const gapMin = prev ? b.startMin - prev.endMin : 0;
+                    const isLunchGap = prev !== null && gapMin >= 35 && prev.endMin >= 11 * 60 + 30 && b.startMin <= 14 * 60 + 30;
                     const att = attMap.get(b.courseCode);
                     const safe = (att?.percent ?? 100) >= goal;
                     const done = isToday && nowMin >= b.endMin;
@@ -677,8 +680,56 @@ export function TimetableScreen() {
                     const toneOnSubtle = b.isLab ? "var(--on-lab-subtle)" : "var(--on-accent-subtle)";
 
                     return (
+                      <div key={`${b.courseCode}-${b.startPeriod}`}>
+                        {gapMin >= 20 && (
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 8,
+                              padding: "2px 0 10px",
+                            }}
+                          >
+                            <div style={{ width: 64, flexShrink: 0 }} />
+                            <div
+                              style={{
+                                width: 18,
+                                flexShrink: 0,
+                                display: "flex",
+                                justifyContent: "center",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  width: 2,
+                                  height: 22,
+                                  borderLeft: "2px dashed var(--border)",
+                                }}
+                              />
+                            </div>
+                            <div
+                              className="nums"
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 6,
+                                padding: "4px 10px",
+                                borderRadius: 999,
+                                background: "var(--surface)",
+                                border: "1px dashed var(--border)",
+                                color: "var(--muted-fg)",
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                              }}
+                            >
+                              <Coffee size={12} />
+                              <span>
+                                {isLunchGap ? "Lunch break" : "Free gap"} · {gapMin} min
+                              </span>
+                            </div>
+                          </div>
+                        )}
                       <div
-                        key={`${b.courseCode}-${b.startPeriod}`}
                         style={{
                           display: "flex",
                           alignItems: "stretch",
@@ -850,6 +901,7 @@ export function TimetableScreen() {
                           })()}
                         </div>
                       </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -957,6 +1009,60 @@ export function TimetableScreen() {
               <User size={16} />
               <span>{selectedBlock.faculty}</span>
             </div>
+            {(() => {
+              const att = attMap.get(selectedBlock.courseCode);
+              if (!att || att.held <= 0) return null;
+              const safe = att.percent >= goal;
+              const leftTotal = att.upcomingRemaining + att.unposted;
+              const split = attendanceGoalSplit(goal, att.attended, att.held, leftTotal);
+              const adviceLabel =
+                split.mustAttend === null
+                  ? `Below ${goal}% goal`
+                  : split.mustAttend > 0
+                    ? `Attend next ${split.mustAttend}`
+                    : split.canMiss === 0
+                      ? "Don't skip today"
+                      : `Can skip ${split.canMiss} ${split.canMiss === 1 ? "class" : "classes"}`;
+              const adviceTone =
+                split.mustAttend === null
+                  ? "danger"
+                  : split.mustAttend > 0
+                    ? "warning"
+                    : split.canMiss === 0
+                      ? "neutral"
+                      : "success";
+              return (
+                <div
+                  style={{
+                    marginTop: 2,
+                    padding: "10px 12px",
+                    borderRadius: "calc(14px * var(--corner-scale))",
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 11.5, color: "var(--muted-fg)", fontWeight: 600 }}>
+                      Attendance standing
+                    </div>
+                    <div className="nums" style={{ fontSize: 14, fontWeight: 800, marginTop: 1 }}>
+                      <span style={{ color: safe ? "var(--success)" : "var(--danger)" }}>
+                        {Math.round(att.percent)}%
+                      </span>
+                      <span style={{ color: "var(--muted-fg)", fontWeight: 600, fontSize: 12.5 }}>
+                        {" "}· {att.attended}/{att.held} classes
+                      </span>
+                    </div>
+                  </div>
+                  <StatusChip label={adviceLabel} tone={adviceTone} />
+                </div>
+              );
+            })()}
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <button
                 className="vm-btn tonal"

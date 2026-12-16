@@ -65,24 +65,27 @@ function TestingWorkbenchRibbon() {
     return ` · ${Math.floor(hours / 24)}d`;
   })();
 
+  const isLiveMode = Boolean(livePayload && settings.snapshotId === "live");
+  const mobileDemoClass = isLiveMode ? "hide-on-mobile" : "";
+
   return (
     <div className="test-ribbon no-print">
       <div className="test-ribbon-group">
         <span className="hide-on-mobile" style={{ fontWeight: 800, fontSize: 13 }}>
           Aditya Mate · Testing Preview ·{" "}
-          {livePayload && settings.snapshotId === "live"
-            ? `Live data · ${livePayload.profile?.rollNo || "AUS"}`
+          {isLiveMode
+            ? `Live data · ${livePayload?.profile?.rollNo || "AUS"}`
             : "Demo data (static)"}
         </span>
         <button
-          className={`test-pill-btn ${settings.snapshotId === "midsem" ? "active" : ""}`}
+          className={`test-pill-btn ${mobileDemoClass} ${settings.snapshotId === "midsem" ? "active" : ""}`}
           onClick={() => updateSettings({ snapshotId: "midsem" })}
           title="Rich test data with posted IE-I marks, attendance buffers, and exams"
         >
           Mid-Sem Snapshot
         </button>
         <button
-          className={`test-pill-btn ${settings.snapshotId === "day1" ? "active" : ""}`}
+          className={`test-pill-btn ${mobileDemoClass} ${settings.snapshotId === "day1" ? "active" : ""}`}
           onClick={() => updateSettings({ snapshotId: "day1" })}
           title="Day-1 Dec 8, 2026 state observed on info.aec.edu.in/aus"
         >
@@ -132,6 +135,7 @@ function TestingWorkbenchRibbon() {
       <div className="test-ribbon-group">
         <select
           aria-label="Quick theme style"
+          className={mobileDemoClass}
           value={DESIGN_PRESETS.some((p) => p.id === curPreset) ? curPreset : "custom"}
           onChange={(e) => {
             const preset = DESIGN_PRESETS.find((p) => p.id === e.target.value);
@@ -172,7 +176,7 @@ function TestingWorkbenchRibbon() {
         </button>
 
         <button
-          className="test-pill-btn"
+          className={`test-pill-btn ${mobileDemoClass}`}
           onClick={() => pushScreen("theme_studio")}
         >
           <Palette size={13} /> Theme Studio
