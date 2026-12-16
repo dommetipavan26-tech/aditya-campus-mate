@@ -525,6 +525,18 @@ textarea {
   display: flex;
   justify-content: center;
   pointer-events: none;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+  will-change: transform, opacity;
+}
+
+.floating-nav-wrap.nav-hidden {
+  transform: translateY(calc(100% + 28px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.floating-nav-wrap.nav-hidden .floating-nav {
+  pointer-events: none;
 }
 
 .floating-nav {
