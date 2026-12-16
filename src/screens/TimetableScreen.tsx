@@ -242,112 +242,6 @@ export function TimetableScreen() {
       <div className="screen-scroll" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
         {settings.timetableView === "agenda" ? (
           <>
-            {/* Living Campus Pulse Status Strip */}
-            {(() => {
-              const pulse = (() => {
-                if (activeDayMeta.holidayEvent) {
-                  return {
-                    live: false,
-                    tone: "var(--success)",
-                    text: `Holiday · ${activeDayMeta.holidayEvent.title}`,
-                    actionToday: !isToday,
-                  };
-                }
-                if (liveBlock) {
-                  const rm = formatRoomWithBlock(liveBlock.building || "", liveBlock.room || "").badge;
-                  const leftMin = Math.max(1, liveBlock.endMin - nowMin);
-                  return {
-                    live: true,
-                    tone: "var(--accent)",
-                    text: `Live in ${rm} · ${liveBlock.abbr} · ${leftMin}m left`,
-                    actionToday: false,
-                  };
-                }
-                if (isToday && nextBlock && nowMin < nextBlock.startMin) {
-                  const waitMin = Math.max(1, nextBlock.startMin - nowMin);
-                  const waitTxt = waitMin < 60 ? `${waitMin}m` : `${Math.floor(waitMin / 60)}h ${waitMin % 60}m`;
-                  const rm = formatRoomWithBlock(nextBlock.building || "", nextBlock.room || "").badge;
-                  const greeting = nowMin < 12 * 60 ? "Good morning" : nowMin < 16 * 60 ? "Free gap" : "Up next";
-                  return {
-                    live: false,
-                    tone: "var(--accent)",
-                    text: `${greeting} · ${nextBlock.abbr} (${rm}) in ${waitTxt}`,
-                    actionToday: false,
-                  };
-                }
-                if (isToday && dayBlocks.length > 0 && remainingCount === 0) {
-                  const tmrIdx = (DAYS.indexOf(selectedDay) + 1) % DAYS.length;
-                  const tmrCount = buildDayBlocks(DAYS[tmrIdx], snapshot.timetable, snapshot.periodTimings).length;
-                  return {
-                    live: false,
-                    tone: "var(--success)",
-                    text: `All done for today · ${tmrCount} ${tmrCount === 1 ? "class" : "classes"} on ${DAYS[tmrIdx]}`,
-                    actionToday: false,
-                  };
-                }
-                return {
-                  live: false,
-                  tone: "var(--muted-fg)",
-                  text: `${FULL_DAY[selectedDay]} · ${dayBlocks.length} ${dayBlocks.length === 1 ? "class" : "classes"} scheduled`,
-                  actionToday: !isToday,
-                };
-              })();
-
-              return (
-                <div
-                  className="nums"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 10,
-                    padding: "9px 12px",
-                    borderRadius: "calc(16px * var(--corner-scale))",
-                    background: pulse.live ? "var(--accent-subtle)" : "var(--surface)",
-                    border: `1px solid ${pulse.live ? "color-mix(in srgb, var(--accent) 32%, transparent)" : "var(--border)"}`,
-                    color: pulse.live ? "var(--on-accent-subtle)" : "var(--fg)",
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                    <span
-                      className={pulse.live ? "pulse-beacon" : undefined}
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: 999,
-                        background: pulse.tone,
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {pulse.text}
-                    </span>
-                  </div>
-                  {pulse.actionToday && (
-                    <button
-                      type="button"
-                      onClick={jumpToToday}
-                      style={{
-                        border: "none",
-                        borderRadius: 999,
-                        padding: "3px 9px",
-                        background: "var(--accent-subtle)",
-                        color: "var(--on-accent-subtle)",
-                        fontSize: 11,
-                        fontWeight: 800,
-                        cursor: "pointer",
-                        flexShrink: 0,
-                      }}
-                    >
-                      Today
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-
             {/* Continuous Week Navigation Bar */}
             <div
               style={{
@@ -468,10 +362,28 @@ export function TimetableScreen() {
 
             {/* Day Heading + Multi-Segment DayBar */}
             <div style={{ padding: "4px 2px 2px" }}>
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.02em" }}>
                   {activeDayMeta.isToday ? "Today" : FULL_DAY[selectedDay]}
                 </span>
+                {!activeDayMeta.isToday && (
+                  <button
+                    type="button"
+                    onClick={jumpToToday}
+                    style={{
+                      border: "none",
+                      borderRadius: 999,
+                      padding: "4px 10px",
+                      background: "var(--accent-subtle)",
+                      color: "var(--on-accent-subtle)",
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Back to Today
+                  </button>
+                )}
               </div>
               <div className="nums" style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 1 }}>
                 {activeDayMeta.fullDate}
@@ -479,6 +391,60 @@ export function TimetableScreen() {
                   ? `  ·  ${dayBlocks[0].start} – ${dayBlocks[dayBlocks.length - 1].end}`
                   : ""}
               </div>
+
+              {/* Integrated Living Campus Pulse */}
+              {(() => {
+                const pulse = (() => {
+                  if (activeDayMeta.holidayEvent) {
+                    return { live: false, tone: "var(--success)", text: `Holiday · ${activeDayMeta.holidayEvent.title}` };
+                  }
+                  if (liveBlock) {
+                    const rm = formatRoomWithBlock(liveBlock.building || "", liveBlock.room || "").badge;
+                    const leftMin = Math.max(1, liveBlock.endMin - nowMin);
+                    return { live: true, tone: "var(--accent)", text: `Live in ${rm} · ${liveBlock.abbr} · ${leftMin}m left` };
+                  }
+                  if (isToday && nextBlock && nowMin < nextBlock.startMin) {
+                    const waitMin = Math.max(1, nextBlock.startMin - nowMin);
+                    const waitTxt = waitMin < 60 ? `${waitMin}m` : `${Math.floor(waitMin / 60)}h ${waitMin % 60}m`;
+                    const rm = formatRoomWithBlock(nextBlock.building || "", nextBlock.room || "").badge;
+                    const greeting = nowMin < 12 * 60 ? "Good morning" : nowMin < 16 * 60 ? "Free gap" : "Up next";
+                    return { live: false, tone: "var(--accent)", text: `${greeting} · ${nextBlock.abbr} (${rm}) in ${waitTxt}` };
+                  }
+                  if (isToday && dayBlocks.length > 0 && remainingCount === 0) {
+                    const tmrIdx = (DAYS.indexOf(selectedDay) + 1) % DAYS.length;
+                    const tmrCount = buildDayBlocks(DAYS[tmrIdx], snapshot.timetable, snapshot.periodTimings).length;
+                    return { live: false, tone: "var(--success)", text: `All done for today · ${tmrCount} ${tmrCount === 1 ? "class" : "classes"} on ${DAYS[tmrIdx]}` };
+                  }
+                  return null;
+                })();
+                if (!pulse) return null;
+                return (
+                  <div
+                    className="nums"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 7,
+                      marginTop: 6,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: pulse.live ? "var(--accent)" : "var(--fg)",
+                    }}
+                  >
+                    <span
+                      className={pulse.live ? "pulse-beacon" : undefined}
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 999,
+                        background: pulse.tone,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{pulse.text}</span>
+                  </div>
+                );
+              })()}
 
               {dayBlocks.length > 0 && (
                 <div
