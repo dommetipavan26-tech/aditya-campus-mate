@@ -373,10 +373,38 @@ export function LiveUpdatesBanner() {
 }
 
 export function FloatingNavBar() {
-  const { settings, activeTab, navigateTab, pushScreen, showToast } = useApp();
+  const { settings, activeTab, currentScreen, navigateTab, pushScreen, showToast } = useApp();
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    setHidden(false);
+    let lastY = 0;
+
+    const handleScroll = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement) || !target.classList.contains("screen-scroll")) return;
+      const y = target.scrollTop;
+      if (y <= 16) {
+        setHidden(false);
+        lastY = y;
+        return;
+      }
+      const delta = y - lastY;
+      if (delta > 10 && y > 32) {
+        setHidden(true);
+        lastY = y;
+      } else if (delta < -8) {
+        setHidden(false);
+        lastY = y;
+      }
+    };
+
+    document.addEventListener("scroll", handleScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", handleScroll, { capture: true });
+  }, [activeTab, currentScreen]);
 
   return (
-    <div className="floating-nav-wrap">
+    <div className={`floating-nav-wrap${hidden ? " nav-hidden" : ""}`}>
       <nav className="floating-nav" aria-label="Main navigation">
         {settings.navTabs.map((tabId) => {
           const isActive = activeTab === tabId;
