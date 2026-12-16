@@ -526,21 +526,6 @@ export function TimetableScreen() {
                             {roomInfo.badge}
                           </span>
                         </ScallopedBadge>
-                        {roomInfo.sub && (
-                          <span
-                            style={{
-                              fontSize: 10.5,
-                              fontWeight: 700,
-                              opacity: 0.85,
-                              marginTop: 4,
-                              textAlign: "center",
-                              maxWidth: 88,
-                              lineHeight: 1.2,
-                            }}
-                          >
-                            {roomInfo.sub}
-                          </span>
-                        )}
                       </div>
                     );
                   })()}
