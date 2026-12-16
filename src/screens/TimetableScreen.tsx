@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Coffee, Columns2, MapPin, Printer, User } from "lucide-react";
+import { CalendarDays, Check, Clock, Coffee, Columns2, MapPin, Printer, User } from "lucide-react";
 import { attendanceGoalSplit, buildDayBlocks, MergedTimetableBlock } from "../data/adityaAnalytics";
 import { DayCode } from "../data/adityaTypes";
 import { useApp } from "../state/appStore";
@@ -74,13 +74,17 @@ function toLocalIsoDate(d: Date): string {
 export function TimetableScreen() {
   const { settings, updateSettings, snapshot, pushScreen } = useApp();
   const goal = settings.tunables.attendanceGoal || 75;
-  const [weekOffset, setWeekOffset] = useState<number>(0);
-  const [selectedDay, setSelectedDay] = useState<DayCode>(() => {
-    const idx = new Date().getDay();
-    return idx >= 1 && idx <= 6 ? DAYS[idx - 1] : "Mon";
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const todayIso = toLocalIsoDate(nowTick);
+  const [selectedIso, setSelectedIso] = useState<string>(() => {
+    const d = new Date();
+    // If Sunday, default to upcoming Monday
+    if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+    return toLocalIsoDate(d);
   });
   const [selectedBlock, setSelectedBlock] = useState<MergedTimetableBlock | null>(null);
-  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const dateStripRef = useRef<HTMLDivElement>(null);
+  const didInitialScrollRef = useRef(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -89,80 +93,125 @@ export function TimetableScreen() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const todayIso = toLocalIsoDate(nowTick);
   const nowSec = nowTick.getHours() * 3600 + nowTick.getMinutes() * 60 + nowTick.getSeconds();
 
-  const weekMeta = useMemo(() => {
-    const now = new Date(nowTick.getFullYear(), nowTick.getMonth(), nowTick.getDate());
-    const jsDay = now.getDay();
-    const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() + mondayOffset + weekOffset * 7);
-    return DAYS.map((day, i) => {
-      const dt = new Date(monday);
-      dt.setDate(monday.getDate() + i);
-      const iso = toLocalIsoDate(dt);
-      const matchingEvents = snapshot.calendarEvents.filter((ev) => {
-        if (!ev.date) return false;
-        const end = ev.endDate || ev.date;
-        return iso >= ev.date && iso <= end;
-      });
-      const holidayEvent = matchingEvents.find((ev) => ev.kind === "holiday") ?? null;
-      const examEvent = matchingEvents.find((ev) => ev.kind === "exam" || ev.kind === "lab_exam") ?? null;
-      return {
-        day,
-        iso,
-        dateNum: dt.getDate(),
-        monthShort: dt.toLocaleDateString("en-IN", { month: "short" }),
-        fullDate: dt.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
-        isToday: iso === todayIso,
-        holidayEvent,
-        examEvent,
-        count: holidayEvent ? 0 : buildDayBlocks(day, snapshot.timetable, snapshot.periodTimings).length,
-      };
-    });
-  }, [todayIso, weekOffset, snapshot.timetable, snapshot.periodTimings, snapshot.calendarEvents]);
+  // Continuous Mon–Sat date strip: 8 weeks back -> 60 weeks ahead (~14 months, spanning next year)
+  const continuousDates = useMemo(() => {
+    const baseCounts: Record<DayCode, number> = {
+      Mon: buildDayBlocks("Mon", snapshot.timetable, snapshot.periodTimings).length,
+      Tue: buildDayBlocks("Tue", snapshot.timetable, snapshot.periodTimings).length,
+      Wed: buildDayBlocks("Wed", snapshot.timetable, snapshot.periodTimings).length,
+      Thu: buildDayBlocks("Thu", snapshot.timetable, snapshot.periodTimings).length,
+      Fri: buildDayBlocks("Fri", snapshot.timetable, snapshot.periodTimings).length,
+      Sat: buildDayBlocks("Sat", snapshot.timetable, snapshot.periodTimings).length,
+    };
 
-  const activeDayMeta = weekMeta.find((m) => m.day === selectedDay) ?? weekMeta[0];
+    const [ty, tm, td] = todayIso.split("-").map(Number);
+    const todayDate = new Date(ty, (tm || 1) - 1, td || 1);
+    const jsDay = todayDate.getDay();
+    const mondayOffset = jsDay === 0 ? 1 : 1 - jsDay;
+    const startMonday = new Date(todayDate);
+    startMonday.setDate(todayDate.getDate() + mondayOffset - 8 * 7);
+
+    const items: Array<{
+      day: DayCode;
+      iso: string;
+      dateNum: number;
+      monthShort: string;
+      year: number;
+      isMonthStart: boolean;
+      fullDate: string;
+      isToday: boolean;
+      holidayEvent: (typeof snapshot.calendarEvents)[number] | null;
+      examEvent: (typeof snapshot.calendarEvents)[number] | null;
+      count: number;
+    }> = [];
+
+    let prevMonthKey = "";
+    const totalWeeks = 68; // 8 past + current + 59 future weeks
+    for (let w = 0; w < totalWeeks; w++) {
+      for (let dIdx = 0; dIdx < 6; dIdx++) {
+        const dt = new Date(startMonday);
+        dt.setDate(startMonday.getDate() + w * 7 + dIdx);
+        const day = DAYS[dIdx];
+        const iso = toLocalIsoDate(dt);
+        const monthKey = `${dt.getFullYear()}-${dt.getMonth()}`;
+        const isMonthStart = monthKey !== prevMonthKey;
+        prevMonthKey = monthKey;
+        const matchingEvents = snapshot.calendarEvents.filter((ev) => {
+          if (!ev.date) return false;
+          const end = ev.endDate || ev.date;
+          return iso >= ev.date && iso <= end;
+        });
+        const holidayEvent = matchingEvents.find((ev) => ev.kind === "holiday") ?? null;
+        const examEvent = matchingEvents.find((ev) => ev.kind === "exam" || ev.kind === "lab_exam") ?? null;
+        items.push({
+          day,
+          iso,
+          dateNum: dt.getDate(),
+          monthShort: dt.toLocaleDateString("en-IN", { month: "short" }),
+          year: dt.getFullYear(),
+          isMonthStart,
+          fullDate: dt.toLocaleDateString("en-IN", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          }),
+          isToday: iso === todayIso,
+          holidayEvent,
+          examEvent,
+          count: holidayEvent ? 0 : baseCounts[day],
+        });
+      }
+    }
+    return items;
+  }, [todayIso, snapshot.timetable, snapshot.periodTimings, snapshot.calendarEvents]);
+
+  const activeIdx = Math.max(
+    0,
+    continuousDates.findIndex((m) => m.iso === selectedIso)
+  );
+  const activeDayMeta = continuousDates[activeIdx] ?? continuousDates[0];
+  const selectedDay = activeDayMeta.day;
+
+  useEffect(() => {
+    const strip = dateStripRef.current;
+    if (!strip) return;
+    const btn = strip.querySelector<HTMLElement>(`[data-iso="${activeDayMeta.iso}"]`);
+    if (btn && typeof btn.scrollIntoView === "function") {
+      btn.scrollIntoView({
+        behavior: didInitialScrollRef.current ? "smooth" : "auto",
+        inline: "center",
+        block: "nearest",
+      });
+      didInitialScrollRef.current = true;
+    }
+  }, [activeDayMeta.iso, settings.timetableView]);
+
   const dayBlocks = useMemo(
     () => (activeDayMeta.holidayEvent ? [] : buildDayBlocks(selectedDay, snapshot.timetable, snapshot.periodTimings)),
     [activeDayMeta.holidayEvent, selectedDay, snapshot.timetable, snapshot.periodTimings]
   );
 
-  const weekRangeLabel = useMemo(() => {
-    const first = weekMeta[0];
-    const last = weekMeta[weekMeta.length - 1];
-    if (!first || !last) return "";
-    if (first.monthShort === last.monthShort) {
-      return `${first.dateNum}–${last.dateNum} ${first.monthShort}`;
-    }
-    return `${first.dateNum} ${first.monthShort} – ${last.dateNum} ${last.monthShort}`;
-  }, [weekMeta]);
-
   const jumpToToday = () => {
-    setWeekOffset(0);
-    const idx = new Date().getDay();
-    setSelectedDay(idx >= 1 && idx <= 6 ? DAYS[idx - 1] : "Mon");
+    const d = new Date();
+    if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+    setSelectedIso(toLocalIsoDate(d));
   };
 
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const shiftSelectedDay = (delta: 1 | -1) => {
-    const idx = DAYS.indexOf(selectedDay);
-    const nextIdx = idx + delta;
-    if (nextIdx >= DAYS.length) {
-      setWeekOffset((w) => w + 1);
-      setSelectedDay(DAYS[0]);
-    } else if (nextIdx < 0) {
-      setWeekOffset((w) => w - 1);
-      setSelectedDay(DAYS[DAYS.length - 1]);
-    } else {
-      setSelectedDay(DAYS[nextIdx]);
-    }
-    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-      try {
-        navigator.vibrate(6);
-      } catch {
-        // Ignore blocked vibration
+    const nextIdx = Math.min(continuousDates.length - 1, Math.max(0, activeIdx + delta));
+    const nextMeta = continuousDates[nextIdx];
+    if (nextMeta && nextMeta.iso !== selectedIso) {
+      setSelectedIso(nextMeta.iso);
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        try {
+          navigator.vibrate(6);
+        } catch {
+          // Ignore blocked vibration
+        }
       }
     }
   };
@@ -242,68 +291,38 @@ export function TimetableScreen() {
       <div className="screen-scroll" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
         {settings.timetableView === "agenda" ? (
           <>
-            {/* Continuous Week Navigation Bar */}
+            {/* Continuous Scrollable Multi-Month / Multi-Year Date Strip */}
             <div
+              ref={dateStripRef}
+              className="no-scrollbar"
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
               style={{
                 display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-                padding: "0 2px 4px",
+                gap: 4,
+                overflowX: "auto",
+                scrollSnapType: "x proximity",
+                WebkitOverflowScrolling: "touch",
+                padding: "2px 0 4px",
               }}
             >
-              <button
-                className="icon-btn plain"
-                onClick={() => setWeekOffset((w) => w - 1)}
-                aria-label="Previous week"
-                title="Previous week"
-                style={{ width: 32, height: 32, borderRadius: 999 }}
-              >
-                <ChevronLeft size={18} />
-              </button>
-
-              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                <span className="nums" style={{ fontSize: 13, fontWeight: 700, color: "var(--fg)" }}>
-                  {weekRangeLabel}
-                </span>
-                {weekOffset !== 0 && (
-                  <button
-                    className="status-chip"
-                    onClick={jumpToToday}
-                    style={{
-                      background: "var(--accent-subtle)",
-                      color: "var(--on-accent-subtle)",
-                      border: "none",
-                      cursor: "pointer",
-                      fontWeight: 700,
-                    }}
-                  >
-                    Today
-                  </button>
-                )}
-              </div>
-
-              <button
-                className="icon-btn plain"
-                onClick={() => setWeekOffset((w) => w + 1)}
-                aria-label="Next week"
-                title="Next week"
-                style={{ width: 32, height: 32, borderRadius: 999 }}
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-
-            {/* Week Strip (matching vitap-mate WeekStrip.kt) */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 4 }}>
-              {weekMeta.map((m) => {
-                const selected = m.day === selectedDay;
+              {continuousDates.map((m) => {
+                const selected = m.iso === activeDayMeta.iso;
                 const dots = Math.min(5, m.count);
+                const monthTag =
+                  m.year !== nowTick.getFullYear()
+                    ? `${m.monthShort} '${String(m.year).slice(-2)}`
+                    : m.monthShort;
                 return (
                   <button
-                    key={m.day}
-                    onClick={() => setSelectedDay(m.day)}
+                    key={m.iso}
+                    type="button"
+                    data-iso={m.iso}
+                    onClick={() => setSelectedIso(m.iso)}
                     style={{
+                      flex: "0 0 calc((100% - 20px) / 6)",
+                      minWidth: 52,
+                      scrollSnapAlign: "center",
                       padding: "8px 4px",
                       borderRadius: "calc(20px * var(--corner-scale))",
                       border:
@@ -323,11 +342,19 @@ export function TimetableScreen() {
                       alignItems: "center",
                       gap: 2,
                       cursor: "pointer",
-                      transition: "all var(--motion-duration) ease",
+                      transition: "background var(--motion-duration) ease, color var(--motion-duration) ease",
                     }}
                   >
-                    <span style={{ fontSize: 11, fontWeight: 600, opacity: selected ? 0.9 : 0.78 }}>
-                      {m.day}
+                    <span
+                      style={{
+                        fontSize: m.isMonthStart ? 10 : 11,
+                        fontWeight: m.isMonthStart ? 800 : 600,
+                        opacity: selected ? 0.92 : m.isMonthStart ? 0.95 : 0.78,
+                        color: m.isMonthStart && !selected ? "var(--accent)" : undefined,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {m.isMonthStart ? monthTag : m.day}
                     </span>
                     <span className="nums" style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.15 }}>
                       {m.dateNum}
