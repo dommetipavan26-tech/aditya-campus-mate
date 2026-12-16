@@ -277,7 +277,7 @@ export function TimetableScreen() {
               {settings.timetableView === "agenda" ? <Columns2 size={17} /> : <CalendarDays size={17} />}
             </button>
             <button
-              className="icon-btn"
+              className="icon-btn hide-on-mobile"
               style={{ borderRadius: 999 }}
               onClick={() => window.print()}
               title="Print / Export Timetable PDF"
@@ -544,8 +544,141 @@ export function TimetableScreen() {
               )}
             </div>
 
-            {/* Featured Next / Now Focus Card (FocusCard.kt) */}
-            {focusBlock && (
+            {/* Featured Next / Now Focus Card — switches to Tomorrow's First Class once today is done */}
+            {isToday && dayBlocks.length > 0 && remainingCount === 0 ? (
+              (() => {
+                const nextScheduledMeta =
+                  continuousDates.slice(activeIdx + 1, activeIdx + 7).find((m) => m.count > 0) ??
+                  continuousDates[activeIdx + 1];
+                const nextDayBlocks = nextScheduledMeta
+                  ? buildDayBlocks(nextScheduledMeta.day, snapshot.timetable, snapshot.periodTimings)
+                  : [];
+                const nextFirst = nextDayBlocks[0] ?? null;
+                const nextCourseFallback = nextFirst
+                  ? snapshot.courses.find((c) => c.code === nextFirst.courseCode)?.room || ""
+                  : "";
+                const nextFallbackParts = nextCourseFallback.includes(",")
+                  ? nextCourseFallback.split(",").map((s) => s.trim())
+                  : ["", nextCourseFallback];
+                const nextRoomInfo = nextFirst
+                  ? formatRoomWithBlock(
+                      nextFirst.building || nextFallbackParts[0] || "",
+                      nextFirst.room || nextFallbackParts.slice(1).join(", ") || ""
+                    )
+                  : null;
+                const nextFontSize = nextRoomInfo
+                  ? nextRoomInfo.badge.length > 7
+                    ? 13
+                    : nextRoomInfo.badge.length > 5
+                      ? 15
+                      : 17
+                  : 16;
+
+                return (
+                  <div
+                    className="vm-card"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (nextScheduledMeta) setSelectedIso(nextScheduledMeta.iso);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault();
+                        if (nextScheduledMeta) setSelectedIso(nextScheduledMeta.iso);
+                      }
+                    }}
+                    style={{
+                      background: "var(--accent-subtle)",
+                      color: "var(--on-accent-subtle)",
+                      borderColor: "color-mix(in srgb, var(--accent) 26%, transparent)",
+                      padding: 20,
+                      cursor: nextScheduledMeta ? "pointer" : "default",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+                      <StatusChip label="Done for today" tone="success" />
+                      {nextScheduledMeta && (
+                        <StatusChip
+                          label={`Up next · ${nextScheduledMeta.day} ${nextScheduledMeta.dateNum}`}
+                          tone="accent"
+                        />
+                      )}
+                    </div>
+
+                    {nextFirst ? (
+                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14 }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.2 }}>
+                            {nextFirst.courseName}
+                          </div>
+                          <div className="nums" style={{ fontSize: 13, opacity: 0.84, marginTop: 5 }}>
+                            {nextScheduledMeta?.day} · {nextFirst.start} – {nextFirst.end}
+                          </div>
+                          {nextFirst.faculty && (
+                            <div
+                              style={{
+                                fontSize: 12.5,
+                                opacity: 0.78,
+                                marginTop: 2,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {nextFirst.faculty}
+                            </div>
+                          )}
+                        </div>
+                        {nextRoomInfo && (
+                          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+                            <ScallopedBadge shape="cookie9" size={76} fill="var(--bg)" color="var(--fg)">
+                              <span
+                                className="nums"
+                                style={{
+                                  fontSize: nextFontSize,
+                                  fontWeight: 800,
+                                  letterSpacing: "-0.02em",
+                                  textAlign: "center",
+                                  lineHeight: 1.1,
+                                  padding: "0 6px",
+                                  wordBreak: "break-word",
+                                }}
+                              >
+                                {nextRoomInfo.badge}
+                              </span>
+                            </ScallopedBadge>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 15, fontWeight: 700, opacity: 0.9 }}>
+                        No classes scheduled next — enjoy your free time!
+                      </div>
+                    )}
+
+                    {nextScheduledMeta && (
+                      <div
+                        style={{
+                          marginTop: 14,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          fontSize: 12.5,
+                          fontWeight: 800,
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <span>
+                          View {FULL_DAY[nextScheduledMeta.day]}&apos;s {nextDayBlocks.length}{" "}
+                          {nextDayBlocks.length === 1 ? "class" : "classes"} →
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
+            ) : focusBlock && (
               <div
                 className="vm-card"
                 role="button"

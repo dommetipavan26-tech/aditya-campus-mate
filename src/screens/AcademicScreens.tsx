@@ -659,7 +659,12 @@ export function GradesScreen() {
         title="Grades"
         showBack={false}
         actions={
-          <button className="icon-btn" style={{ borderRadius: 999 }} onClick={() => window.print()} title="Print Grade Card">
+          <button
+            className="icon-btn hide-on-mobile"
+            style={{ borderRadius: 999 }}
+            onClick={() => window.print()}
+            title="Print Grade Card"
+          >
             <Printer size={17} />
           </button>
         }
