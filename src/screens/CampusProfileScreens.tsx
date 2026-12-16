@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Building2, CalendarDays, Check, Clock, Copy, Mail, MapPin, Plus, ShieldCheck, User, X } from "lucide-react";
+import { Building2, CalendarDays, Check, Clock, Copy, Mail, MapPin, Plus, RotateCw, ShieldCheck, User, X } from "lucide-react";
 import { useApp } from "../state/appStore";
 import {
   ConnectedChoice,
@@ -274,6 +274,7 @@ export function ProfileScreen() {
   const { snapshot, showToast } = useApp();
   const [tab, setTab] = useState<"profile" | "faculty">("profile");
   const [copiedRoll, setCopiedRoll] = useState(false);
+  const [passFlipped, setPassFlipped] = useState(false);
   const p = snapshot.profile;
   const initials = p.name
     .split(" ")
@@ -309,70 +310,248 @@ export function ProfileScreen() {
 
         {tab === "profile" ? (
           <>
-            <SectionCard
-              style={{
-                background: "var(--accent-subtle)",
-                color: "var(--on-accent-subtle)",
-                borderColor: "transparent",
-                padding: 18,
+            {/* Interactive 3D Flip Digital Campus Pass */}
+            <div
+              className="campus-pass-scene"
+              role="button"
+              tabIndex={0}
+              aria-label="Flip Digital Campus Pass"
+              onClick={() => {
+                setPassFlipped((f) => !f);
+                if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+                  try {
+                    navigator.vibrate(8);
+                  } catch {
+                    // Ignore
+                  }
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setPassFlipped((f) => !f);
+                }
               }}
             >
-              <HeroWatermark />
-              <div style={{ display: "flex", alignItems: "center", gap: 14, position: "relative", zIndex: 1 }}>
-                <ScallopedBadge shape="cookie9" size={64} fill="var(--accent)" color="var(--bg)">
-                  {p.photoDataUrl ? (
-                    <img
-                      src={p.photoDataUrl}
-                      alt={`${p.name || "Student"} — portal photo`}
+              <div className={`campus-pass-inner${passFlipped ? " is-flipped" : ""}`}>
+                {/* Front Face */}
+                <div
+                  className="campus-pass-face"
+                  style={{
+                    background: "linear-gradient(145deg, var(--accent-subtle), var(--primary-container, var(--card)))",
+                    color: "var(--on-accent-subtle)",
+                    border: "1px solid color-mix(in srgb, var(--accent) 32%, transparent)",
+                    padding: 18,
+                    boxShadow: "0 10px 26px rgba(0, 0, 0, 0.14)",
+                  }}
+                >
+                  <div className="campus-pass-sheen" aria-hidden="true" />
+                  <HeroWatermark />
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: 14,
+                      position: "relative",
+                      zIndex: 1,
+                    }}
+                  >
+                    <span
                       style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "cover",
-                        borderRadius: "50%",
+                        fontSize: 10,
+                        fontWeight: 800,
+                        letterSpacing: "0.1em",
+                        textTransform: "uppercase",
+                        opacity: 0.8,
                       }}
-                    />
-                  ) : (
-                    <span style={{ fontSize: 20, fontWeight: 800 }}>{initials || "AU"}</span>
-                  )}
-                </ScallopedBadge>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: 17, color: "var(--fg)" }}>{p.name}</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 3 }}>
-                    <button
-                      type="button"
-                      onClick={handleCopyRoll}
-                      title="Tap to copy Roll No"
-                      className="nums"
+                    >
+                      Aditya University · Digital Pass
+                    </span>
+                    <span
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: 5,
-                        padding: "2px 8px",
-                        borderRadius: 999,
-                        border: "1px solid var(--border)",
-                        background: "var(--bg)",
-                        color: "var(--fg)",
-                        fontSize: 12.5,
+                        gap: 4,
+                        fontSize: 10.5,
                         fontWeight: 700,
-                        cursor: "pointer",
+                        padding: "3px 8px",
+                        borderRadius: 999,
+                        background: "color-mix(in srgb, var(--bg) 72%, transparent)",
+                        color: "var(--fg)",
                       }}
                     >
-                      <span>{p.rollNo}</span>
-                      {copiedRoll ? <Check size={12} style={{ color: "var(--success)" }} /> : <Copy size={12} style={{ color: "var(--muted-fg)" }} />}
-                    </button>
-                    <span style={{ fontSize: 12.5, opacity: 0.88 }}>
-                      {p.course} ({p.branch})
+                      <RotateCw size={10} /> Flip
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 14, position: "relative", zIndex: 1 }}>
+                    <ScallopedBadge shape="cookie9" size={64} fill="var(--accent)" color="var(--bg)">
+                      {p.photoDataUrl ? (
+                        <img
+                          src={p.photoDataUrl}
+                          alt={`${p.name || "Student"} — portal photo`}
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                            borderRadius: "50%",
+                          }}
+                        />
+                      ) : (
+                        <span style={{ fontSize: 20, fontWeight: 800 }}>{initials || "AU"}</span>
+                      )}
+                    </ScallopedBadge>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, fontSize: 17, color: "var(--fg)", lineHeight: 1.2 }}>{p.name}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 5 }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleCopyRoll();
+                          }}
+                          title="Tap to copy Roll No"
+                          className="nums"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                            border: "1px solid var(--border)",
+                            background: "var(--bg)",
+                            color: "var(--fg)",
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>{p.rollNo}</span>
+                          {copiedRoll ? (
+                            <Check size={12} style={{ color: "var(--success)" }} />
+                          ) : (
+                            <Copy size={12} style={{ color: "var(--muted-fg)" }} />
+                          )}
+                        </button>
+                        <span style={{ fontSize: 12.5, opacity: 0.88 }}>
+                          {p.course} ({p.branch})
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14, position: "relative", zIndex: 1 }}>
+                    <StatusChip label={p.regulation} tone="accent" />
+                    <StatusChip label={p.semester} tone="neutral" />
+                    <StatusChip label={`Batch ${p.batch}`} tone="neutral" />
+                    <StatusChip label={`CGPA ${p.cgpa.toFixed(2)}`} tone="success" />
+                  </div>
+
+                  {/* Decorative Student Pass Barcode Accent */}
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      marginTop: 14,
+                      paddingTop: 10,
+                      borderTop: "1px dashed color-mix(in srgb, var(--fg) 18%, transparent)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      position: "relative",
+                      zIndex: 1,
+                    }}
+                  >
+                    <div style={{ display: "flex", gap: 2, height: 14, alignItems: "stretch", opacity: 0.5 }}>
+                      {[2, 1, 3, 1, 2, 1, 1, 3, 2, 1, 2, 3, 1, 1, 2, 1, 3, 2].map((w, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            width: w,
+                            background: "var(--fg)",
+                            borderRadius: 1,
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <span className="nums" style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.7 }}>
+                      ID · {p.admissionNo || p.rollNo}
                     </span>
                   </div>
                 </div>
+
+                {/* Back Face */}
+                <div
+                  className="campus-pass-face campus-pass-back"
+                  style={{
+                    background: "var(--card)",
+                    color: "var(--fg)",
+                    border: "1.5px solid var(--border)",
+                    padding: 18,
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    boxShadow: "0 10px 26px rgba(0, 0, 0, 0.14)",
+                  }}
+                >
+                  <div className="campus-pass-sheen" aria-hidden="true" />
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 800,
+                        letterSpacing: "0.1em",
+                        textTransform: "uppercase",
+                        color: "var(--muted-fg)",
+                      }}
+                    >
+                      Academic Credentials
+                    </span>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        padding: "3px 8px",
+                        borderRadius: 999,
+                        background: "var(--surface-high)",
+                        color: "var(--fg)",
+                      }}
+                    >
+                      <RotateCw size={10} /> Front
+                    </span>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 12.5, margin: "12px 0" }}>
+                    <InfoCell label="Admission No" value={p.admissionNo || "—"} />
+                    <InfoCell label="Joining Date" value={p.joiningDate || "—"} />
+                    <InfoCell label="APAAR / ABC ID" value={p.apaarId || "—"} />
+                    <InfoCell label="Seat / Entrance" value={`${p.seatType || "—"} · ${p.entranceType || "—"}`} />
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingTop: 8,
+                      borderTop: "1px dashed var(--border)",
+                      fontSize: 11,
+                      color: "var(--muted-fg)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "var(--success)" }}>
+                      <ShieldCheck size={13} /> Campus Connect · Local Only
+                    </span>
+                    <span className="nums">{p.batch}</span>
+                  </div>
+                </div>
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, position: "relative", zIndex: 1 }}>
-                <StatusChip label={p.regulation} tone="accent" />
-                <StatusChip label={p.semester} tone="neutral" />
-                <StatusChip label={`Batch ${p.batch}`} tone="neutral" />
-                <StatusChip label={`CGPA ${p.cgpa.toFixed(2)}`} tone="success" />
-              </div>
-            </SectionCard>
+            </div>
 
             <SectionCard title="Academic & Identity Details" subtitle="Extracted from ShowStudentProfileNew (PII sanitized)">
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 13 }}>
