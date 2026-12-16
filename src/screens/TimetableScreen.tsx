@@ -555,7 +555,15 @@ export function TimetableScreen() {
             {focusBlock && (
               <div
                 className="vm-card"
+                role="button"
+                tabIndex={0}
                 onClick={() => setSelectedBlock(focusBlock)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    setSelectedBlock(focusBlock);
+                  }
+                }}
                 style={{
                   background: liveBlock
                     ? "var(--accent)"
@@ -912,7 +920,15 @@ export function TimetableScreen() {
                         {/* Right Segmented Class Card */}
                         <div
                           className="vm-card"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => setSelectedBlock(b)}
+                          onKeyDown={(e) => {
+                            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                              e.preventDefault();
+                              setSelectedBlock(b);
+                            }
+                          }}
                           style={{
                             flex: 1,
                             minWidth: 0,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
@@ -522,6 +522,18 @@ export function SectionCard({
     <div
       className={className ? `vm-card ${className}` : "vm-card"}
       onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       style={{
         cursor: onClick ? "pointer" : undefined,
         ...style,
@@ -954,9 +966,81 @@ export function ModalSheet({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const titleId = useId();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Focus management, Escape key, background scroll lock, and Android Back support
+  useEffect(() => {
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    sheetRef.current?.focus({ preventScroll: true });
+
+    const prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const scrollContainers = Array.from(document.querySelectorAll<HTMLElement>(".screen-scroll"));
+    const prevScrollOverflows = scrollContainers.map((el) => {
+      const prev = el.style.overflowY;
+      el.style.overflowY = "hidden";
+      return { el, prev };
+    });
+
+    const modalId = `modal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let closedByPop = false;
+    try {
+      window.history.pushState({ ...(window.history.state || {}), adityaMateModal: modalId }, "");
+    } catch {
+      // Ignore restricted history contexts
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+
+    const onPopState = () => {
+      if (window.history.state?.adityaMateModal !== modalId) {
+        closedByPop = true;
+        onCloseRef.current();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("popstate", onPopState);
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("popstate", onPopState);
+      document.body.style.overflow = prevBodyOverflow;
+      for (const { el, prev } of prevScrollOverflows) {
+        el.style.overflowY = prev;
+      }
+      if (!closedByPop) {
+        try {
+          if (window.history.state?.adityaMateModal === modalId) {
+            window.history.back();
+          }
+        } catch {
+          // Ignore
+        }
+      }
+      prevFocus?.focus?.({ preventScroll: true });
+    };
+  }, []);
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={sheetRef}
+        className="modal-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-drag-handle" aria-hidden="true" />
         <div
           style={{
@@ -966,7 +1050,7 @@ export function ModalSheet({
             marginBottom: 14,
           }}
         >
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{title}</h2>
+          <h2 id={titleId} style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{title}</h2>
           <button className="icon-btn plain" onClick={onClose} aria-label="Close">
             <X size={20} />
           </button>
