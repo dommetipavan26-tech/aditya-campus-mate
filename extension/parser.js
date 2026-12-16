@@ -750,9 +750,21 @@
         let building = "";
         let room = "";
         if (venueRaw && venueRaw !== "-") {
-          const parts = venueRaw.split(",").map((s) => s.trim()).filter(Boolean);
-          building = parts[0] || "";
-          room = parts.slice(1).join(", ");
+          if (venueRaw.includes(",")) {
+            const parts = venueRaw.split(",").map((s) => s.trim()).filter(Boolean);
+            building = parts[0] || "";
+            room = parts.slice(1).join(", ");
+          } else {
+            const trailingRoom = venueRaw.match(/^(.+?)\s+([A-Za-z]{1,4}[-.\s]?\d+[A-Za-z0-9-]*)$/);
+            if (trailingRoom) {
+              building = trailingRoom[1].trim();
+              room = trailingRoom[2].trim();
+            } else if (/^[A-Za-z]{0,4}[-.\s]?\d+[A-Za-z0-9-]*$/i.test(venueRaw) || /\b(?:lab|room)\b/i.test(venueRaw)) {
+              room = venueRaw;
+            } else {
+              building = venueRaw;
+            }
+          }
         }
         legendMap[abbr.toUpperCase()] = { abbr, courseName, faculty, building, room };
       }
@@ -801,6 +813,17 @@
           .trim();
         if (!cellText || cellText === "-" || /^free$/i.test(cellText)) continue;
 
+        let inlineRoom = "";
+        const parenRoom = cellText.match(/\(([A-Za-z]{1,4}[-.\s]?\d+[A-Za-z0-9-]*)\)/);
+        if (parenRoom) {
+          inlineRoom = parenRoom[1].trim();
+          cellText = cellText.replace(parenRoom[0], "").trim();
+        } else if (cellText.includes("|")) {
+          const segs = cellText.split("|").map((s) => s.trim()).filter(Boolean);
+          cellText = segs[0] || cellText;
+          if (segs[1] && segs[1] !== "-") inlineRoom = segs[1];
+        }
+
         const abbr = cellText.split(/\s+/)[0].trim();
         const legend = legendMap[abbr.toUpperCase()] || legendMap[abbr];
         const attMatch = findAttendanceMatch(abbr, legend?.courseName);
@@ -817,7 +840,7 @@
           courseName,
           faculty,
           building: legend?.building || "",
-          room: legend?.room || "",
+          room: legend?.room || inlineRoom || "",
           isLab,
         });
       }

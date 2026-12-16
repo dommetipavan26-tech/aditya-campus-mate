@@ -674,3 +674,18 @@ test("parseProfileHtml deduplicates repeated attendance tables in combined HTML"
   assert.equal(res.attendance.length, 1);
   assert.equal(res.attendance[0].code, "2501CS11");
 });
+
+test("parseTimetableHtml extracts room when legend omits comma or puts room inline", () => {
+  const html = `
+    <table id="tbldetails">
+      <tr><td>Day</td><td>1</td><td>2</td></tr>
+      <tr><td>Mon</td><td>09:30 AM-10:20 AM | TOC</td><td>10:20 AM-11:10 AM | JP (BG-204)</td></tr>
+      <tr><td colspan="3">Theory Of Computation(TOC), DR. SAMPLE- | Ramanujan Bhavan RB-121</td></tr>
+    </table>
+  `;
+  const res = P.parseTimetableHtml(html, []);
+  assert.equal(res.slots.length, 2);
+  assert.equal(res.slots[0].building, "Ramanujan Bhavan");
+  assert.equal(res.slots[0].room, "RB-121");
+  assert.equal(res.slots[1].room, "BG-204");
+});
