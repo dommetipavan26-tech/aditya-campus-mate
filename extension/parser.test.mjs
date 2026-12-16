@@ -689,3 +689,18 @@ test("parseTimetableHtml extracts room when legend omits comma or puts room inli
   assert.equal(res.slots[0].room, "RB-121");
   assert.equal(res.slots[1].room, "BG-204");
 });
+
+test("parseTimetableHtml splits hyphen-separated faculty and Building, Room without pipe", () => {
+  const html = `
+    <table id="tbldetails">
+      <tr><td>Day</td><td>1</td><td>2</td></tr>
+      <tr><td>Wed</td><td>02:00 PM-02:50 PM | CSE</td><td>-</td></tr>
+      <tr><td colspan="3">Cyber Security Essentials(CSE), KAGITHAPU RAJENDRA - Ramanujan Bhavan, RB-120</td></tr>
+    </table>
+  `;
+  const res = P.parseTimetableHtml(html, []);
+  assert.equal(res.slots.length, 1);
+  assert.equal(res.slots[0].faculty, "KAGITHAPU RAJENDRA");
+  assert.equal(res.slots[0].building, "Ramanujan Bhavan");
+  assert.equal(res.slots[0].room, "RB-120");
+});

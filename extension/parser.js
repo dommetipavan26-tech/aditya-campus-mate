@@ -740,13 +740,26 @@
     for (const rawLine of legendCandidateLines) {
       const line = rawLine.replace(/\s+/g, " ").trim();
       if (!line) continue;
-      // Pattern: "Theory Of Computation(TOC), DR. FACULTY- | Building, Room"
-      const m = line.match(/^(.+?)\(([A-Za-z0-9&\-\+\/\.]{2,14})\)\s*,\s*([^|]+?)(?:\|\s*(.*))?$/);
+      // Pattern 1: "Theory Of Computation(TOC), DR. FACULTY- | Building, Room"
+      // Pattern 2: "Cyber Security Essentials(CSE), DR. FACULTY - Ramanujan Bhavan, RB-120"
+      const m = line.match(/^(.+?)\(([A-Za-z0-9&\-\+\/\.]{2,14})\)\s*,\s*(.+)$/);
       if (m) {
         const courseName = m[1].trim();
         const abbr = m[2].trim();
-        const faculty = m[3].replace(/-\s*$/, "").trim();
-        const venueRaw = (m[4] || "").trim();
+        const rest = m[3].trim();
+        let faculty = rest.replace(/-\s*$/, "").trim();
+        let venueRaw = "";
+        const pipeIdx = rest.indexOf("|");
+        if (pipeIdx !== -1) {
+          faculty = rest.slice(0, pipeIdx).replace(/-\s*$/, "").trim();
+          venueRaw = rest.slice(pipeIdx + 1).trim();
+        } else {
+          const dashSplit = rest.match(/^(.+?)\s+-\s+(.+)$/);
+          if (dashSplit) {
+            faculty = dashSplit[1].trim();
+            venueRaw = dashSplit[2].trim();
+          }
+        }
         let building = "";
         let room = "";
         if (venueRaw && venueRaw !== "-") {
