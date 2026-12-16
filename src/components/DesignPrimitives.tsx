@@ -331,13 +331,48 @@ export function TopBar({
 }
 
 export function LiveUpdatesBanner() {
-  const { settings, snapshot, pushScreen } = useApp();
-  if (!settings.liveUpdates) return null;
+  const { settings, snapshot, activeTab, currentScreen, pushScreen } = useApp();
+  const [dismissed, setDismissed] = useState(false);
+  const [scrollHidden, setScrollHidden] = useState(false);
+
+  useEffect(() => {
+    setDismissed(false);
+  }, [settings.liveUpdates, snapshot.id]);
+
+  useEffect(() => {
+    if (dismissed || !settings.liveUpdates) return;
+    setScrollHidden(false);
+    let lastY = 0;
+
+    const handleScroll = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement) || !target.classList.contains("screen-scroll")) return;
+      const y = target.scrollTop;
+      if (y <= 16) {
+        setScrollHidden(false);
+        lastY = y;
+        return;
+      }
+      const delta = y - lastY;
+      if (delta > 10 && y > 24) {
+        setScrollHidden(true);
+        lastY = y;
+      } else if (delta < -8) {
+        setScrollHidden(false);
+        lastY = y;
+      }
+    };
+
+    document.addEventListener("scroll", handleScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", handleScroll, { capture: true });
+  }, [dismissed, settings.liveUpdates, activeTab, currentScreen]);
+
+  if (!settings.liveUpdates || dismissed) return null;
   const focusCourse = snapshot.courses[0];
   const nextPaper = snapshot.exams.find((e) => e.date);
   if (!focusCourse && !nextPaper) return null;
   return (
-    <div className="live-update-pill">
+    <div className={`live-update-pill${scrollHidden ? " pill-hidden" : ""}`}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         <span
           style={{
@@ -355,7 +390,10 @@ export function LiveUpdatesBanner() {
         </span>
       </div>
       <button
-        onClick={() => pushScreen("timetable")}
+        onClick={() => {
+          setDismissed(true);
+          pushScreen("timetable");
+        }}
         style={{
           border: "none",
           background: "transparent",
