@@ -6,7 +6,6 @@ import {
   AtmosphereLayer,
   FloatingNavBar,
   InsightsDisclaimerDialog,
-  LiveUpdatesBanner,
   ToastStack,
 } from "./components/DesignPrimitives";
 import { TimetableScreen } from "./screens/TimetableScreen";
@@ -326,7 +325,6 @@ function ShellLayout() {
           <ScreenErrorBoundary resetKey={screenKey} onClearLive={clearLiveSyncPayload}>
             <ActiveScreen key={screenKey} />
           </ScreenErrorBoundary>
-          <LiveUpdatesBanner />
           <FloatingNavBar />
           <ToastStack />
           <InsightsDisclaimerDialog />
