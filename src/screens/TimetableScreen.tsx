@@ -28,11 +28,30 @@ function shortBuilding(building: string): string {
   if (/ramanujan/i.test(building)) return "RB";
   if (/bill gates/i.test(building)) return "BG";
   if (/visvesvaraya/i.test(building)) return "VB";
+  if (/cotton/i.test(building)) return "CB";
+  if (/abdul\s*kalam|apj/i.test(building)) return "AKB";
+  if (/newton/i.test(building)) return "NB";
+  if (/tesla/i.test(building)) return "TB";
   return building
     .split(/\s+/)
     .map((w) => w[0])
     .join("")
     .toUpperCase();
+}
+
+function formatRoomWithBlock(building: string, room: string): { badge: string; sub: string } {
+  const b = (building || "").trim();
+  const r = (room || "").trim();
+  const block = shortBuilding(b);
+  if (!r && !b) return { badge: "—", sub: "" };
+  if (!r) return { badge: block || b, sub: b };
+  if (!block) return { badge: r, sub: "" };
+  const normR = r.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const normB = block.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (normR.startsWith(normB)) {
+    return { badge: r, sub: b };
+  }
+  return { badge: `${block}-${r}`, sub: b };
 }
 
 function formatCountdown(targetSec: number, ends: boolean): { value: string; suffix: string } {
@@ -475,33 +494,56 @@ export function TimetableScreen() {
                   </div>
 
                   {/* Right Scalloped Cookie9 RoomTile */}
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-                    <ScallopedBadge
-                      shape="cookie9"
-                      size={82}
-                      fill={liveBlock ? "var(--bg)" : isToday ? "var(--bg)" : "var(--surface-high)"}
-                      color={liveBlock ? "var(--accent)" : "var(--fg)"}
-                    >
-                      <span className="nums" style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.02em" }}>
-                        {focusBlock.room || "—"}
-                      </span>
-                    </ScallopedBadge>
-                    {focusBlock.building && (
-                      <span
-                        style={{
-                          fontSize: 10.5,
-                          fontWeight: 700,
-                          opacity: 0.85,
-                          marginTop: 4,
-                          textAlign: "center",
-                          maxWidth: 88,
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        {focusBlock.building}
-                      </span>
-                    )}
-                  </div>
+                  {(() => {
+                    const courseFallback = snapshot.courses.find((c) => c.code === focusBlock.courseCode)?.room || "";
+                    const fallbackParts = courseFallback.includes(",")
+                      ? courseFallback.split(",").map((s) => s.trim())
+                      : ["", courseFallback];
+                    const bld = focusBlock.building || fallbackParts[0] || "";
+                    const rm = focusBlock.room || fallbackParts.slice(1).join(", ") || "";
+                    const roomInfo = formatRoomWithBlock(bld, rm);
+                    const fontSize = roomInfo.badge.length > 7 ? 13 : roomInfo.badge.length > 5 ? 15 : 17;
+                    return (
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+                        <ScallopedBadge
+                          shape="cookie9"
+                          size={82}
+                          fill={liveBlock ? "var(--bg)" : isToday ? "var(--bg)" : "var(--surface-high)"}
+                          color={liveBlock ? "var(--accent)" : "var(--fg)"}
+                        >
+                          <span
+                            className="nums"
+                            style={{
+                              fontSize,
+                              fontWeight: 800,
+                              letterSpacing: "-0.02em",
+                              textAlign: "center",
+                              lineHeight: 1.1,
+                              padding: "0 6px",
+                              wordBreak: "break-word",
+                            }}
+                          >
+                            {roomInfo.badge}
+                          </span>
+                        </ScallopedBadge>
+                        {roomInfo.sub && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              opacity: 0.85,
+                              marginTop: 4,
+                              textAlign: "center",
+                              maxWidth: 88,
+                              lineHeight: 1.2,
+                            }}
+                          >
+                            {roomInfo.sub}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {isToday && (
@@ -699,39 +741,59 @@ export function TimetableScreen() {
                           </div>
 
                           {/* Right RoomBadge */}
-                          <div
-                            style={{
-                              width: 58,
-                              height: 58,
-                              flexShrink: 0,
-                              borderRadius: "calc(16px * var(--corner-scale))",
-                              background: live
-                                ? toneColor
-                                : done
-                                  ? "var(--surface-high)"
-                                  : toneSubtle,
-                              color: live
-                                ? "var(--bg)"
-                                : done
-                                  ? "var(--muted-fg)"
-                                  : toneOnSubtle,
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              padding: "0 4px",
-                              textAlign: "center",
-                            }}
-                          >
-                            <span className="nums" style={{ fontSize: 12.5, fontWeight: 800 }}>
-                              {b.room || "—"}
-                            </span>
-                            {b.building && (
-                              <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85 }}>
-                                {shortBuilding(b.building)}
-                              </span>
-                            )}
-                          </div>
+                          {(() => {
+                            const courseFallback = snapshot.courses.find((c) => c.code === b.courseCode)?.room || "";
+                            const fallbackParts = courseFallback.includes(",")
+                              ? courseFallback.split(",").map((s) => s.trim())
+                              : ["", courseFallback];
+                            const bld = b.building || fallbackParts[0] || "";
+                            const rm = b.room || fallbackParts.slice(1).join(", ") || "";
+                            const roomInfo = formatRoomWithBlock(bld, rm);
+                            const blockShort = shortBuilding(bld);
+                            return (
+                              <div
+                                style={{
+                                  width: 62,
+                                  minHeight: 58,
+                                  flexShrink: 0,
+                                  borderRadius: "calc(16px * var(--corner-scale))",
+                                  background: live
+                                    ? toneColor
+                                    : done
+                                      ? "var(--surface-high)"
+                                      : toneSubtle,
+                                  color: live
+                                    ? "var(--bg)"
+                                    : done
+                                      ? "var(--muted-fg)"
+                                      : toneOnSubtle,
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  padding: "4px 4px",
+                                  textAlign: "center",
+                                }}
+                              >
+                                <span
+                                  className="nums"
+                                  style={{
+                                    fontSize: roomInfo.badge.length > 7 ? 10.5 : 12,
+                                    fontWeight: 800,
+                                    lineHeight: 1.15,
+                                    wordBreak: "break-word",
+                                  }}
+                                >
+                                  {roomInfo.badge}
+                                </span>
+                                {blockShort && !roomInfo.badge.toUpperCase().startsWith(blockShort) && (
+                                  <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.85, marginTop: 1 }}>
+                                    {blockShort}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
