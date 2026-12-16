@@ -296,6 +296,44 @@ export function AttendanceScreen() {
           const borderLine = c.held > 0 && c.percent >= goal && c.percent < goal + 3;
           const leftTotal = c.upcomingRemaining + c.unposted;
           const split = attendanceGoalSplit(goal, c.attended, c.held, leftTotal);
+          const canSkipLive =
+            c.held > 0 && c.percent >= goal
+              ? Math.max(0, Math.floor((c.attended * 100) / goal - c.held))
+              : 0;
+          const mustAttendLive =
+            c.held > 0 && c.percent < goal
+              ? Math.max(1, Math.ceil((goal * c.held - 100 * c.attended) / Math.max(1, 100 - goal)))
+              : 0;
+          const nextMissPct = c.held > 0 ? (c.attended / (c.held + 1)) * 100 : 0;
+          const nextAttendPct = c.held > 0 ? ((c.attended + 1) / (c.held + 1)) * 100 : 100;
+          const chipLabel =
+            leftTotal > 0
+              ? split.mustAttend === null
+                ? `Short of ${goal}%`
+                : split.mustAttend > 0
+                  ? `Attend ${split.mustAttend}`
+                  : split.canMiss === 0
+                    ? "Don't skip"
+                    : `Can skip ${split.canMiss}`
+              : mustAttendLive > 0
+                ? `Attend ${mustAttendLive}`
+                : canSkipLive === 0
+                  ? "Don't skip"
+                  : `Can skip ${canSkipLive}`;
+          const chipTone =
+            leftTotal > 0
+              ? split.mustAttend === null
+                ? "danger"
+                : split.mustAttend > 0
+                  ? "warning"
+                  : split.canMiss === 0
+                    ? "neutral"
+                    : "success"
+              : mustAttendLive > 0
+                ? "warning"
+                : canSkipLive === 0
+                  ? "neutral"
+                  : "success";
           const badgeShape =
             c.held === 0 ? "circle" : !safe ? "burst" : borderLine ? "sunny" : "cookie9";
           const toneFill =
@@ -366,26 +404,7 @@ export function AttendanceScreen() {
                   )}
                 </span>
                 {settings.calculatedInsights && settings.showSkipAdvice && c.held > 0 && (
-                  <StatusChip
-                    label={
-                      split.mustAttend === null
-                        ? `Short of ${goal}%`
-                        : split.mustAttend > 0
-                          ? `Attend ${split.mustAttend}`
-                          : split.canMiss === 0
-                            ? "Don't skip"
-                            : `Can skip ${split.canMiss}`
-                    }
-                    tone={
-                      split.mustAttend === null
-                        ? "danger"
-                        : split.mustAttend > 0
-                          ? "warning"
-                          : split.canMiss === 0
-                            ? "neutral"
-                            : "success"
-                    }
-                  />
+                  <StatusChip label={chipLabel} tone={chipTone} />
                 )}
               </div>
 
@@ -399,20 +418,78 @@ export function AttendanceScreen() {
                   }}
                 >
                   {leftTotal === 0 ? (
-                    <div
-                      style={{
-                        flex: 1,
-                        borderRadius: "calc(16px * var(--corner-scale))",
-                        background: "var(--surface)",
-                        padding: "9px 12px",
-                        fontSize: 12.5,
-                        color: "var(--muted-fg)",
-                        textAlign: "center",
-                        fontWeight: 600,
-                      }}
-                    >
-                      No classes left this semester
-                    </div>
+                    c.held === 0 ? (
+                      <div
+                        style={{
+                          flex: 1,
+                          borderRadius: "calc(16px * var(--corner-scale))",
+                          background: "var(--surface)",
+                          padding: "9px 12px",
+                          fontSize: 12.5,
+                          color: "var(--muted-fg)",
+                          textAlign: "center",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Attendance not posted yet
+                      </div>
+                    ) : (
+                      <>
+                        <div
+                          style={{
+                            flex: 1.2,
+                            background:
+                              mustAttendLive > 0
+                                ? "var(--warning-subtle)"
+                                : canSkipLive > 0
+                                  ? "var(--success-subtle)"
+                                  : "var(--surface)",
+                            color:
+                              mustAttendLive > 0
+                                ? "var(--on-warning-subtle)"
+                                : canSkipLive > 0
+                                  ? "var(--on-success-subtle)"
+                                  : "var(--fg)",
+                            padding: "9px 12px",
+                            borderRadius:
+                              "calc(16px * var(--corner-scale)) calc(6px * var(--corner-scale)) calc(6px * var(--corner-scale)) calc(16px * var(--corner-scale))",
+                          }}
+                        >
+                          <div className="nums" style={{ fontSize: 14, fontWeight: 800 }}>
+                            {mustAttendLive > 0
+                              ? `Attend ${mustAttendLive}`
+                              : canSkipLive > 0
+                                ? `Skip ${canSkipLive}`
+                                : "0 buffer"}
+                          </div>
+                          <div style={{ fontSize: 11, opacity: 0.82, fontWeight: 600 }}>
+                            {mustAttendLive > 0
+                              ? `to reach ${goal}%`
+                              : canSkipLive > 0
+                                ? `stay ≥ ${goal}%`
+                                : `right on ${goal}%`}
+                          </div>
+                        </div>
+                        <div
+                          style={{
+                            flex: 1,
+                            background: "var(--surface)",
+                            padding: "9px 12px",
+                            borderRadius:
+                              "calc(6px * var(--corner-scale)) calc(16px * var(--corner-scale)) calc(16px * var(--corner-scale)) calc(6px * var(--corner-scale))",
+                          }}
+                        >
+                          <div className="nums" style={{ fontSize: 14, fontWeight: 800 }}>
+                            {c.percent >= goal
+                              ? `${nextMissPct.toFixed(1)}%`
+                              : `${nextAttendPct.toFixed(1)}%`}
+                          </div>
+                          <div style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 600 }}>
+                            {c.percent >= goal ? "if you miss next" : "if you attend next"}
+                          </div>
+                        </div>
+                      </>
+                    )
                   ) : (
                     <>
                       <div
