@@ -3,8 +3,10 @@ import {
   AlertTriangle,
   BookOpen,
   CalendarDays,
+  Check,
   CheckCircle2,
   ChevronDown,
+  ClipboardList,
   Download,
   FlaskConical,
   GraduationCap,
@@ -19,14 +21,14 @@ import {
   X,
 } from "lucide-react";
 import { requiredSgpaForTargetCgpa } from "../data/adityaAnalytics";
-import { MarksCourse } from "../data/adityaTypes";
+import { AdityaPortalSnapshot, MarksCourse } from "../data/adityaTypes";
 import { useApp } from "../state/appStore";
 import {
   ConnectedChoice,
   HeroWatermark,
   KindChip,
+  ModalSheet,
   SectionCard,
-  SemesterPickerBar,
   StatTile,
   StatusChip,
   TopBar,
@@ -142,19 +144,227 @@ function WeightBar({ course }: { course: MarksCourse }) {
   );
 }
 
+function ordinalSemesterLabel(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th Semester`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st Semester`;
+    case 2:
+      return `${n}nd Semester`;
+    case 3:
+      return `${n}rd Semester`;
+    default:
+      return `${n}th Semester`;
+  }
+}
+
+const ROMAN_SEM_MAP: Record<string, number> = {
+  I: 1,
+  II: 2,
+  III: 3,
+  IV: 4,
+  V: 5,
+  VI: 6,
+  VII: 7,
+  VIII: 8,
+};
+
+function parseSemesterNumber(raw: string, defaultNum = 4): number | null {
+  const s = raw.trim();
+  if (!s) return null;
+  if (/^sem_?cur$/i.test(s)) return defaultNum;
+  const digitMatch = s.match(/(\d+)/);
+  if (digitMatch) {
+    const n = parseInt(digitMatch[1], 10);
+    if (n >= 1 && n <= 12) return n;
+  }
+  const romanMatch = s.toUpperCase().match(/\b(VIII|VII|VI|IV|V|III|II|I)\b/);
+  if (romanMatch && ROMAN_SEM_MAP[romanMatch[1]]) {
+    return ROMAN_SEM_MAP[romanMatch[1]];
+  }
+  return null;
+}
+
+function buildSemesterOptions(snapshot: AdityaPortalSnapshot): Array<{ num: number; label: string }> {
+  const nums = new Set<number>([1, 2, 3, 4]);
+  for (const g of snapshot.gradeSemesters) {
+    const n = parseSemesterNumber(g.semesterId) ?? parseSemesterNumber(g.semesterName);
+    if (n) nums.add(n);
+  }
+  for (const key of Object.keys(snapshot.marksBySemester)) {
+    const n = parseSemesterNumber(key);
+    if (n) nums.add(n);
+  }
+  return Array.from(nums)
+    .sort((a, b) => b - a)
+    .map((num) => ({ num, label: ordinalSemesterLabel(num) }));
+}
+
+function ScreenSemesterDropdown({
+  selectedNum,
+  defaultNum = 4,
+  options,
+  onSelect,
+}: {
+  selectedNum: number;
+  defaultNum?: number;
+  options: Array<{ num: number; label: string }>;
+  onSelect: (num: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const currentLabel = ordinalSemesterLabel(selectedNum);
+  const defaultLabel = ordinalSemesterLabel(defaultNum);
+
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "6px 10px 6px 4px",
+            borderRadius: 10,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg)",
+            fontSize: 15,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          <span>{currentLabel}</span>
+          <ChevronDown size={16} style={{ color: "var(--muted-fg)" }} />
+        </button>
+      </div>
+
+      {open && (
+        <ModalSheet title="Show semester" onClose={() => setOpen(false)}>
+          <p style={{ margin: "-6px 0 14px", fontSize: 13, color: "var(--muted-fg)", lineHeight: 1.4 }}>
+            Only changes this screen. Other screens stay on {defaultLabel}.
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {options.map((opt) => {
+              const active = opt.num === selectedNum;
+              return (
+                <button
+                  key={opt.num}
+                  type="button"
+                  onClick={() => {
+                    onSelect(opt.num);
+                    setOpen(false);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    width: "100%",
+                    padding: "12px 14px",
+                    borderRadius: 14,
+                    border: `1.5px solid ${active ? "var(--fg)" : "var(--border)"}`,
+                    background: active ? "var(--surface-high)" : "var(--card)",
+                    color: "var(--fg)",
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <span
+                      className="nums"
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 999,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 13,
+                        fontWeight: 800,
+                        background: active ? "var(--fg)" : "var(--surface-high)",
+                        color: active ? "var(--bg)" : "var(--muted-fg)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {opt.num}
+                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 700 }}>{opt.label}</span>
+                  </div>
+                  {active && <Check size={18} style={{ color: "var(--fg)", flexShrink: 0 }} />}
+                </button>
+              );
+            })}
+          </div>
+        </ModalSheet>
+      )}
+    </>
+  );
+}
+
+function EmptySemesterState({ message }: { message: string }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "72px 24px",
+        textAlign: "center",
+        gap: 16,
+      }}
+    >
+      <div
+        style={{
+          position: "relative",
+          width: 68,
+          height: 68,
+          borderRadius: 999,
+          border: "1.5px dashed var(--border)",
+          background: "var(--surface-high)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "var(--muted-fg)",
+        }}
+      >
+        <span
+          style={{
+            position: "absolute",
+            top: 4,
+            width: 6,
+            height: 6,
+            borderRadius: 999,
+            background: "var(--danger, var(--accent))",
+          }}
+        />
+        <ClipboardList size={26} />
+      </div>
+      <div style={{ fontSize: 16, fontWeight: 600, color: "var(--fg)" }}>{message}</div>
+    </div>
+  );
+}
+
 /* ─────────────────────────── MARKS SCREEN ─────────────────────────── */
 
 export function MarksScreen() {
-  const { settings, snapshot, updateSettings } = useApp();
+  const { settings, snapshot } = useApp();
   const [filter, setFilter] = useState<"all" | "theory" | "lab">("all");
   const [expanded, setExpanded] = useState<string[]>([]);
+  const defaultSemNum = 4;
+  const [selectedSemNum, setSelectedSemNum] = useState<number>(defaultSemNum);
+  const semesterOptions = useMemo(() => buildSemesterOptions(snapshot), [snapshot]);
 
-  const semKeys = Object.keys(snapshot.marksBySemester);
-  const semKey =
-    settings.selectedSemester in snapshot.marksBySemester
-      ? settings.selectedSemester
-      : semKeys[0] ?? settings.selectedSemester;
-  const courses = snapshot.marksBySemester[semKey] ?? [];
+  const courses = useMemo(() => {
+    for (const [key, list] of Object.entries(snapshot.marksBySemester)) {
+      const n = parseSemesterNumber(key, defaultSemNum);
+      if (n === selectedSemNum) return list;
+    }
+    return [];
+  }, [snapshot.marksBySemester, selectedSemNum]);
+
   const labCount = courses.filter((c) => c.isLab).length;
   const filtered = useMemo(() => {
     if (filter === "theory") return courses.filter((c) => !c.isLab);
@@ -166,26 +376,27 @@ export function MarksScreen() {
     <>
       <TopBar title="Marks" showBack={false} />
       <div className="screen-scroll">
-        <SemesterPickerBar
-          value={semKey}
-          onChange={(id) => updateSettings({ selectedSemester: id })}
+        <ScreenSemesterDropdown
+          selectedNum={selectedSemNum}
+          defaultNum={defaultSemNum}
+          options={semesterOptions}
+          onSelect={setSelectedSemNum}
         />
 
-        <ConnectedChoice
-          options={[
-            { id: "all", label: "All", icon: Layers, badge: courses.length },
-            { id: "theory", label: "Theory", icon: BookOpen, badge: courses.length - labCount },
-            { id: "lab", label: "Lab", icon: FlaskConical, badge: labCount },
-          ]}
-          value={filter}
-          onChange={setFilter}
-        />
+        {courses.length > 0 && (
+          <ConnectedChoice
+            options={[
+              { id: "all", label: "All", icon: Layers, badge: courses.length },
+              { id: "theory", label: "Theory", icon: BookOpen, badge: courses.length - labCount },
+              { id: "lab", label: "Lab", icon: FlaskConical, badge: labCount },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
+        )}
 
         {filtered.length === 0 ? (
-          <SectionCard
-            title="No internal marks posted yet"
-            subtitle="StudentMarksReport.aspx shows IE-I, IE-2, L.A, D.D, L.T, and CIE once faculty upload scores."
-          />
+          <EmptySemesterState message="No marks yet" />
         ) : (
           filtered.map((c) => {
             const isOpen = expanded.includes(c.code);
@@ -349,9 +560,9 @@ interface PlannerRow {
 export function GradesScreen() {
   const { settings, snapshot } = useApp();
   const [view, setView] = useState<"semester" | "history" | "planner">("semester");
-  const [selectedSemId, setSelectedSemId] = useState<string>(
-    snapshot.gradeSemesters[0]?.semesterId ?? "sem3"
-  );
+  const defaultSemNum = 4;
+  const [selectedSemNum, setSelectedSemNum] = useState<number>(defaultSemNum);
+  const semesterOptions = useMemo(() => buildSemesterOptions(snapshot), [snapshot]);
   const [targetCgpa, setTargetCgpa] = useState<number>(8.75);
   const [baseCgpaInput, setBaseCgpaInput] = useState<string>(snapshot.profile.cgpa.toFixed(2));
   const [baseCreditsInput, setBaseCreditsInput] = useState<string>(String(snapshot.profile.creditsEarned || 62));
@@ -392,9 +603,15 @@ export function GradesScreen() {
         ];
 
   const activeView = views.some((v) => v.id === view) ? view : "semester";
-  const currentSem =
-    snapshot.gradeSemesters.find((g) => g.semesterId === selectedSemId) ??
-    snapshot.gradeSemesters[0];
+  const currentSem = useMemo(
+    () =>
+      snapshot.gradeSemesters.find(
+        (g) =>
+          (parseSemesterNumber(g.semesterId, defaultSemNum) ??
+            parseSemesterNumber(g.semesterName, defaultSemNum)) === selectedSemNum
+      ),
+    [snapshot.gradeSemesters, selectedSemNum]
+  );
 
   const semCredits = plannerRows.reduce((s, r) => s + r.credits, 0);
   const semPoints = plannerRows.reduce((s, r) => s + r.credits * (GRADE_POINTS[r.grade] ?? 0), 0);
@@ -450,33 +667,34 @@ export function GradesScreen() {
       <div className="screen-scroll">
         <ConnectedChoice options={views} value={activeView} onChange={setView} />
 
-        {activeView === "semester" && currentSem && (
+        {activeView === "semester" && (
           <>
-            <div className="no-scrollbar" style={{ display: "flex", gap: 6, overflowX: "auto" }}>
-              {snapshot.gradeSemesters.map((g) => (
-                <button
-                  key={g.semesterId}
-                  onClick={() => setSelectedSemId(g.semesterId)}
-                  className={`test-pill-btn ${g.semesterId === currentSem.semesterId ? "active" : ""}`}
-                >
-                  {g.semesterName}
-                </button>
-              ))}
-            </div>
+            <ScreenSemesterDropdown
+              selectedNum={selectedSemNum}
+              defaultNum={defaultSemNum}
+              options={semesterOptions}
+              onSelect={setSelectedSemNum}
+            />
 
-            <div style={{ display: "flex", gap: 8 }}>
-              <StatTile value={currentSem.sgpa.toFixed(2)} label={`${currentSem.semesterName} SGPA`} tone="accent" />
-              <StatTile value={`${currentSem.creditsEarned}`} label="Credits earned" tone="success" />
-            </div>
+            {!currentSem || currentSem.courses.length === 0 ? (
+              <EmptySemesterState message="No grades yet" />
+            ) : (
+              <>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <StatTile value={currentSem.sgpa.toFixed(2)} label={`${ordinalSemesterLabel(selectedSemNum)} SGPA`} tone="accent" />
+                  <StatTile value={`${currentSem.creditsEarned}`} label="Credits earned" tone="success" />
+                </div>
 
-            {currentSem.courses.map((c) => (
-              <SectionCard
-                key={c.code}
-                title={c.name}
-                subtitle={`${c.code} · ${c.examMonthYear} · Credits ${c.obtainedCredits}/${c.actualCredits}`}
-                right={<StatusChip label={`${c.grade} (${c.gradePoint})`} tone={gradeBadgeTone(c.grade)} />}
-              />
-            ))}
+                {currentSem.courses.map((c) => (
+                  <SectionCard
+                    key={c.code}
+                    title={c.name}
+                    subtitle={`${c.code} · ${c.examMonthYear} · Credits ${c.obtainedCredits}/${c.actualCredits}`}
+                    right={<StatusChip label={`${c.grade} (${c.gradePoint})`} tone={gradeBadgeTone(c.grade)} />}
+                  />
+                ))}
+              </>
+            )}
           </>
         )}
 
