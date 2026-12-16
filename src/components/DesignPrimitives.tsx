@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Activity,
   ArrowLeft,
@@ -985,10 +986,12 @@ export function ModalSheet({
       return { el, prev };
     });
 
-    const modalId = `modal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const modalId = `modal-${titleId}`;
     let closedByPop = false;
     try {
-      window.history.pushState({ ...(window.history.state || {}), adityaMateModal: modalId }, "");
+      if (window.history.state?.adityaMateModal !== modalId) {
+        window.history.pushState({ ...(window.history.state || {}), adityaMateModal: modalId }, "");
+      }
     } catch {
       // Ignore restricted history contexts
     }
@@ -1020,7 +1023,9 @@ export function ModalSheet({
       if (!closedByPop) {
         try {
           if (window.history.state?.adityaMateModal === modalId) {
-            window.history.back();
+            const nextState = { ...(window.history.state || {}) };
+            delete nextState.adityaMateModal;
+            window.history.replaceState(nextState, "");
           }
         } catch {
           // Ignore
@@ -1028,9 +1033,9 @@ export function ModalSheet({
       }
       prevFocus?.focus?.({ preventScroll: true });
     };
-  }, []);
+  }, [titleId]);
 
-  return (
+  const modalContent = (
     <div className="modal-backdrop" onClick={onClose}>
       <div
         ref={sheetRef}
@@ -1059,6 +1064,13 @@ export function ModalSheet({
       </div>
     </div>
   );
+
+  const portalTarget =
+    typeof document !== "undefined"
+      ? document.querySelector(".app-shell") ?? document.body
+      : null;
+
+  return portalTarget ? createPortal(modalContent, portalTarget) : modalContent;
 }
 
 export function InsightsDisclaimerDialog() {

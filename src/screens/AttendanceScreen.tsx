@@ -22,7 +22,7 @@ import {
 export function AttendanceScreen() {
   const { settings, snapshot, livePayload, pushScreen } = useApp();
   const [filter, setFilter] = useState<"all" | "theory" | "lab">("all");
-  const [atRiskOnly, setAtRiskOnly] = useState(false);
+  const [standingFilter, setStandingFilter] = useState<"all" | "safe" | "atRisk">("all");
   const [openCourse, setOpenCourse] = useState<AttendanceCourse | null>(null);
   const [skipSheetOpen, setSkipSheetOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -55,9 +55,10 @@ export function AttendanceScreen() {
     let list = snapshot.attendance;
     if (filter === "theory") list = list.filter((c) => !c.isLab);
     else if (filter === "lab") list = list.filter((c) => c.isLab);
-    if (atRiskOnly) list = list.filter((c) => c.held > 0 && c.percent < goal);
+    if (standingFilter === "atRisk") list = list.filter((c) => c.held > 0 && c.percent < goal);
+    else if (standingFilter === "safe") list = list.filter((c) => c.held === 0 || c.percent >= goal);
     return list;
-  }, [filter, atRiskOnly, goal, snapshot.attendance]);
+  }, [filter, standingFilter, goal, snapshot.attendance]);
 
   const ringRadius = 34;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -171,13 +172,13 @@ export function AttendanceScreen() {
               <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
                 <button
                   type="button"
-                  onClick={() => setAtRiskOnly(false)}
+                  onClick={() => setStandingFilter((f) => (f === "safe" ? "all" : "safe"))}
                   style={{
                     flex: 1,
                     minWidth: 84,
                     padding: "6px 10px",
                     borderRadius: "calc(12px * var(--corner-scale))",
-                    border: `1px solid ${!atRiskOnly ? "var(--success)" : "var(--border)"}`,
+                    border: `1.5px solid ${standingFilter === "safe" ? "var(--success)" : "var(--border)"}`,
                     background: "var(--success-subtle)",
                     color: "var(--on-success-subtle)",
                     cursor: "pointer",
@@ -190,14 +191,14 @@ export function AttendanceScreen() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (atRiskCount > 0) setAtRiskOnly((v) => !v);
+                    if (atRiskCount > 0) setStandingFilter((f) => (f === "atRisk" ? "all" : "atRisk"));
                   }}
                   style={{
                     flex: 1,
                     minWidth: 84,
                     padding: "6px 10px",
                     borderRadius: "calc(12px * var(--corner-scale))",
-                    border: `1.5px solid ${atRiskOnly ? "var(--danger)" : "var(--border)"}`,
+                    border: `1.5px solid ${standingFilter === "atRisk" ? "var(--danger)" : "var(--border)"}`,
                     background: atRiskCount > 0 ? "var(--danger-subtle)" : "var(--surface)",
                     color: atRiskCount > 0 ? "var(--on-danger-subtle)" : "var(--muted-fg)",
                     cursor: atRiskCount > 0 ? "pointer" : "default",
@@ -210,7 +211,7 @@ export function AttendanceScreen() {
               </div>
             </div>
           </div>
-          {atRiskOnly && (
+          {standingFilter !== "all" && (
             <div
               style={{
                 marginTop: 10,
@@ -218,14 +219,18 @@ export function AttendanceScreen() {
                 alignItems: "center",
                 justifyContent: "space-between",
                 fontSize: 12,
-                color: "var(--danger)",
+                color: standingFilter === "atRisk" ? "var(--danger)" : "var(--success)",
                 fontWeight: 700,
               }}
             >
-              <span>Showing subjects below {goal}% only</span>
+              <span>
+                {standingFilter === "atRisk"
+                  ? `Showing subjects below ${goal}% only`
+                  : `Showing safe subjects (${goal}%+) only`}
+              </span>
               <button
                 type="button"
-                onClick={() => setAtRiskOnly(false)}
+                onClick={() => setStandingFilter("all")}
                 style={{
                   border: "none",
                   background: "transparent",
