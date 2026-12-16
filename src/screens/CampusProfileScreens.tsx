@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Building2, CalendarDays, Check, Clock, Mail, MapPin, Plus, ShieldCheck, User, X } from "lucide-react";
+import { Building2, CalendarDays, Check, Clock, Copy, Mail, MapPin, Plus, ShieldCheck, User, X } from "lucide-react";
 import { useApp } from "../state/appStore";
 import {
   ConnectedChoice,
@@ -271,8 +271,9 @@ export function OutingsScreen() {
 /* ─────────────────────────── PROFILE & FACULTY ─────────────────────────── */
 
 export function ProfileScreen() {
-  const { snapshot } = useApp();
+  const { snapshot, showToast } = useApp();
   const [tab, setTab] = useState<"profile" | "faculty">("profile");
+  const [copiedRoll, setCopiedRoll] = useState(false);
   const p = snapshot.profile;
   const initials = p.name
     .split(" ")
@@ -280,6 +281,18 @@ export function ProfileScreen() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  const handleCopyRoll = async () => {
+    if (!p.rollNo) return;
+    try {
+      await navigator.clipboard.writeText(p.rollNo);
+      setCopiedRoll(true);
+      showToast("Roll No copied", `${p.rollNo} is ready to paste`);
+      window.setTimeout(() => setCopiedRoll(false), 1800);
+    } catch {
+      showToast("Copy failed", p.rollNo);
+    }
+  };
 
   return (
     <>
@@ -324,8 +337,32 @@ export function ProfileScreen() {
                 </ScallopedBadge>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 17, color: "var(--fg)" }}>{p.name}</div>
-                  <div className="nums" style={{ fontSize: 13, opacity: 0.88, marginTop: 2 }}>
-                    {p.rollNo} · {p.course} ({p.branch})
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 3 }}>
+                    <button
+                      type="button"
+                      onClick={handleCopyRoll}
+                      title="Tap to copy Roll No"
+                      className="nums"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        padding: "2px 8px",
+                        borderRadius: 999,
+                        border: "1px solid var(--border)",
+                        background: "var(--bg)",
+                        color: "var(--fg)",
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span>{p.rollNo}</span>
+                      {copiedRoll ? <Check size={12} style={{ color: "var(--success)" }} /> : <Copy size={12} style={{ color: "var(--muted-fg)" }} />}
+                    </button>
+                    <span style={{ fontSize: 12.5, opacity: 0.88 }}>
+                      {p.course} ({p.branch})
+                    </span>
                   </div>
                 </div>
               </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpen, CalendarMinus, FlaskConical, Layers, Minus, Plus, RotateCcw } from "lucide-react";
+import { BookOpen, CalendarMinus, Clock, FlaskConical, Layers, Minus, Plus, RotateCcw } from "lucide-react";
 import {
   ATTENDANCE_THRESHOLD,
   attendanceGoalSplit,
@@ -20,11 +20,19 @@ import {
 } from "../components/DesignPrimitives";
 
 export function AttendanceScreen() {
-  const { settings, snapshot } = useApp();
+  const { settings, snapshot, livePayload, pushScreen } = useApp();
   const [filter, setFilter] = useState<"all" | "theory" | "lab">("all");
   const [openCourse, setOpenCourse] = useState<AttendanceCourse | null>(null);
   const [skipSheetOpen, setSkipSheetOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+
+  const staleSyncDays = useMemo(() => {
+    if (settings.snapshotId !== "live" || !livePayload?.syncedAt) return null;
+    const t = Date.parse(livePayload.syncedAt);
+    if (!Number.isFinite(t)) return null;
+    const hours = (Date.now() - t) / 3_600_000;
+    return hours >= 48 ? Math.floor(hours / 24) : null;
+  }, [settings.snapshotId, livePayload?.syncedAt]);
 
   const labsCount = useMemo(
     () => snapshot.attendance.filter((c) => c.isLab).length,
@@ -126,6 +134,45 @@ export function AttendanceScreen() {
           {snapshot.id === "day1" && (
             <div style={{ marginTop: 10, fontSize: 11.5, color: "var(--muted-fg)" }}>
               Extracted directly from <code>ShowStudentProfileNew</code> (Day-1 mode).
+            </div>
+          )}
+          {staleSyncDays !== null && (
+            <div
+              style={{
+                marginTop: 12,
+                padding: "8px 10px",
+                borderRadius: "calc(12px * var(--corner-scale))",
+                background: "var(--warning-subtle)",
+                color: "var(--on-warning-subtle)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <Clock size={13} />
+                Synced {staleSyncDays}d ago — re-upload for latest counts
+              </span>
+              <button
+                type="button"
+                onClick={() => pushScreen("sandbox")}
+                style={{
+                  border: "none",
+                  borderRadius: 999,
+                  padding: "4px 10px",
+                  background: "var(--bg)",
+                  color: "var(--fg)",
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                Update
+              </button>
             </div>
           )}
         </SectionCard>
