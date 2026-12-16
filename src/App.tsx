@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Monitor, Moon, Palette, RefreshCw, Smartphone, Sun, Upload } from "lucide-react";
 import { DESIGN_PRESETS } from "./design/designSystem";
 import { AppProvider, useApp } from "./state/appStore";
@@ -295,6 +295,23 @@ class ScreenErrorBoundary extends React.Component<
 function ShellLayout() {
   const { settings, snapshot, livePayload, clearLiveSyncPayload } = useApp();
   const screenKey = `${settings.snapshotId}:${snapshot.profile.rollNo}:${livePayload?.syncedAt ?? "demo"}`;
+
+  // Sync mobile browser status-bar color with the active theme background
+  useEffect(() => {
+    const syncThemeColor = () => {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+      if (!bg) return;
+      let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.name = "theme-color";
+        document.head.appendChild(meta);
+      }
+      meta.content = bg;
+    };
+    const raf = window.requestAnimationFrame(syncThemeColor);
+    return () => window.cancelAnimationFrame(raf);
+  }, [settings.themeMode, settings.designConfig]);
 
   return (
     <>

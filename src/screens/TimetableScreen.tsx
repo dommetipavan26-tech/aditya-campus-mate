@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Columns2, MapPin, Printer, User } from "lucide-react";
 import { buildDayBlocks, MergedTimetableBlock } from "../data/adityaAnalytics";
 import { DayCode } from "../data/adityaTypes";
@@ -145,6 +145,43 @@ export function TimetableScreen() {
     setSelectedDay(idx >= 1 && idx <= 6 ? DAYS[idx - 1] : "Mon");
   };
 
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const shiftSelectedDay = (delta: 1 | -1) => {
+    const idx = DAYS.indexOf(selectedDay);
+    const nextIdx = idx + delta;
+    if (nextIdx >= DAYS.length) {
+      setWeekOffset((w) => w + 1);
+      setSelectedDay(DAYS[0]);
+    } else if (nextIdx < 0) {
+      setWeekOffset((w) => w - 1);
+      setSelectedDay(DAYS[DAYS.length - 1]);
+    } else {
+      setSelectedDay(DAYS[nextIdx]);
+    }
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate(6);
+      } catch {
+        // Ignore blocked vibration
+      }
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (settings.timetableView !== "agenda" || e.touches.length !== 1) return;
+    swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (settings.timetableView !== "agenda" || !swipeStartRef.current || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - swipeStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - swipeStartRef.current.y;
+    swipeStartRef.current = null;
+    if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      shiftSelectedDay(dx < 0 ? 1 : -1);
+    }
+  };
+
   const attMap = useMemo(
     () => new Map(snapshot.attendance.map((a) => [a.code, a])),
     [snapshot.attendance]
@@ -202,7 +239,7 @@ export function TimetableScreen() {
         }
       />
 
-      <div className="screen-scroll">
+      <div className="screen-scroll" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
         {settings.timetableView === "agenda" ? (
           <>
             {/* Continuous Week Navigation Bar */}
@@ -558,6 +595,38 @@ export function TimetableScreen() {
                         </>
                       );
                     })()}
+                  </div>
+                )}
+
+                {liveBlock && (
+                  <div style={{ marginTop: 12 }}>
+                    <div
+                      style={{
+                        width: "100%",
+                        height: 5,
+                        borderRadius: 999,
+                        background: "rgba(255, 255, 255, 0.22)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.max(
+                              4,
+                              ((nowSec - liveBlock.startMin * 60) /
+                                Math.max(60, (liveBlock.endMin - liveBlock.startMin) * 60)) *
+                                100
+                            )
+                          )}%`,
+                          height: "100%",
+                          borderRadius: 999,
+                          background: "var(--bg)",
+                          transition: "width 800ms ease",
+                        }}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
