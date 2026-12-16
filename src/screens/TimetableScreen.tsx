@@ -71,6 +71,91 @@ function toLocalIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function formatDurationShort(mins: number): string {
+  const m = Math.max(0, Math.round(mins));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem > 0 ? `${h}h${rem}m` : `${h}h`;
+}
+
+function MicroAttendanceInline({
+  att,
+  goal,
+}: {
+  att: { attended: number; held: number; percent: number; upcomingRemaining: number; unposted: number };
+  goal: number;
+}) {
+  if (att.held <= 0) {
+    return (
+      <span className="nums" style={{ fontSize: 11.5, color: "var(--muted-fg)", fontWeight: 600 }}>
+        Not posted
+      </span>
+    );
+  }
+  const safe = att.percent >= goal;
+  const leftTotal = att.upcomingRemaining + att.unposted;
+  let advice = "";
+  let toneColor = safe ? "var(--success)" : "var(--danger)";
+  if (leftTotal > 0) {
+    const split = attendanceGoalSplit(goal, att.attended, att.held, leftTotal);
+    if (split.mustAttend === null) {
+      advice = `below ${goal}%`;
+      toneColor = "var(--danger)";
+    } else if (!safe) {
+      advice = `attend ${split.mustAttend}`;
+      toneColor = "var(--danger)";
+    } else if (split.canMiss === 0) {
+      advice = "don't skip";
+      toneColor = "var(--warning)";
+    } else {
+      advice = `skip ${split.canMiss}`;
+      toneColor = "var(--success)";
+    }
+  } else if (safe) {
+    const canSkip = Math.max(0, Math.floor((att.attended * 100) / goal - att.held));
+    advice = canSkip === 0 ? "don't skip" : `skip ${canSkip}`;
+    toneColor = canSkip === 0 ? "var(--warning)" : "var(--success)";
+  } else {
+    const mustAttend = Math.max(1, Math.ceil((goal * att.held - 100 * att.attended) / Math.max(1, 100 - goal)));
+    advice = `attend ${mustAttend}`;
+    toneColor = "var(--danger)";
+  }
+
+  const r = 5.5;
+  const c = 2 * Math.PI * r;
+  const ratio = Math.min(1, Math.max(0, att.percent / 100));
+  return (
+    <span
+      className="nums"
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 6,
+        fontSize: 12,
+        fontWeight: 700,
+      }}
+    >
+      <svg width={15} height={15} viewBox="0 0 15 15" style={{ transform: "rotate(-90deg)", flexShrink: 0 }}>
+        <circle cx={7.5} cy={7.5} r={r} fill="none" stroke="var(--surface-high)" strokeWidth={2.2} />
+        <circle
+          cx={7.5}
+          cy={7.5}
+          r={r}
+          fill="none"
+          stroke={toneColor}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - ratio)}
+        />
+      </svg>
+      <span style={{ color: toneColor }}>{Math.round(att.percent)}%</span>
+      <span style={{ color: "var(--muted-fg)", fontWeight: 600 }}>{advice}</span>
+    </span>
+  );
+}
+
 export function TimetableScreen() {
   const { settings, updateSettings, snapshot, pushScreen } = useApp();
   const goal = settings.tunables.attendanceGoal || 75;
@@ -255,10 +340,16 @@ export function TimetableScreen() {
   const daySpanEnd = dayBlocks[dayBlocks.length - 1]?.endMin ?? 16 * 60 + 30;
   const daySpanTotal = Math.max(1, daySpanEnd - daySpanStart);
 
+  const topDateLabel = nowTick.toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
   return (
     <>
       <TopBar
-        title="Timetable"
+        title={topDateLabel}
         showBack={false}
         actions={
           <>
@@ -566,13 +657,6 @@ export function TimetableScreen() {
                       nextFirst.room || nextFallbackParts.slice(1).join(", ") || ""
                     )
                   : null;
-                const nextFontSize = nextRoomInfo
-                  ? nextRoomInfo.badge.length > 7
-                    ? 13
-                    : nextRoomInfo.badge.length > 5
-                      ? 15
-                      : 17
-                  : 16;
 
                 return (
                   <div
@@ -589,89 +673,140 @@ export function TimetableScreen() {
                       }
                     }}
                     style={{
-                      background: "var(--accent-subtle)",
-                      color: "var(--on-accent-subtle)",
-                      borderColor: "color-mix(in srgb, var(--accent) 26%, transparent)",
-                      padding: 20,
+                      background: "var(--card)",
+                      color: "var(--fg)",
+                      borderColor: "var(--border)",
+                      padding: 18,
                       cursor: nextScheduledMeta ? "pointer" : "default",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-                      <StatusChip label="Done for today" tone="success" />
-                      {nextScheduledMeta && (
-                        <StatusChip
-                          label={`Up next · ${nextScheduledMeta.day} ${nextScheduledMeta.dateNum}`}
-                          tone="accent"
-                        />
-                      )}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                      <div>
+                        <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em" }}>
+                          Done
+                          <br />
+                          for today
+                        </div>
+                      </div>
+                      <ScallopedBadge
+                        shape="cookie9"
+                        size={68}
+                        fill="var(--surface-high)"
+                        color="var(--fg)"
+                      >
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}>
+                          <span className="nums" style={{ fontSize: 18, fontWeight: 800 }}>
+                            {dayBlocks.length}
+                          </span>
+                          <span style={{ fontSize: 9.5, fontWeight: 700, opacity: 0.72, marginTop: 1 }}>
+                            {dayBlocks.length === 1 ? "class" : "classes"}
+                          </span>
+                        </div>
+                      </ScallopedBadge>
                     </div>
 
-                    {nextFirst ? (
-                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14 }}>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.2 }}>
-                            {nextFirst.courseName}
-                          </div>
-                          <div className="nums" style={{ fontSize: 13, opacity: 0.84, marginTop: 5 }}>
-                            {nextScheduledMeta?.day} · {nextFirst.start} – {nextFirst.end}
-                          </div>
-                          {nextFirst.faculty && (
-                            <div
-                              style={{
-                                fontSize: 12.5,
-                                opacity: 0.78,
-                                marginTop: 2,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {nextFirst.faculty}
-                            </div>
-                          )}
-                        </div>
-                        {nextRoomInfo && (
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-                            <ScallopedBadge shape="cookie9" size={76} fill="var(--bg)" color="var(--fg)">
-                              <span
-                                className="nums"
+                    {/* Tactile Day Completion Pill Strip: ✓ if attendance posted, ··· if not posted yet */}
+                    {(() => {
+                      const statuses = dayBlocks.map((blk) => {
+                        const att = attMap.get(blk.courseCode);
+                        const posted = Boolean(att && att.held > 0 && att.unposted === 0);
+                        return { blk, posted };
+                      });
+                      const postedCount = statuses.filter((s) => s.posted).length;
+                      const pendingCount = statuses.length - postedCount;
+                      return (
+                        <>
+                          <div style={{ display: "flex", gap: 5, marginTop: 14 }}>
+                            {statuses.map(({ blk, posted }) => (
+                              <div
+                                key={`${blk.courseCode}-${blk.startPeriod}`}
+                                title={`${blk.courseName} (${blk.start}–${blk.end}) · ${posted ? "Attendance posted" : "Not posted yet"}`}
                                 style={{
-                                  fontSize: nextFontSize,
+                                  flex: 1,
+                                  height: 30,
+                                  borderRadius: "calc(10px * var(--corner-scale))",
+                                  background: posted ? "var(--success-subtle)" : "var(--surface-high)",
+                                  color: posted ? "var(--on-success-subtle)" : "var(--muted-fg)",
+                                  border: posted ? "none" : "1px dashed var(--border)",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
                                   fontWeight: 800,
-                                  letterSpacing: "-0.02em",
-                                  textAlign: "center",
-                                  lineHeight: 1.1,
-                                  padding: "0 6px",
-                                  wordBreak: "break-word",
+                                  fontSize: 13,
+                                  letterSpacing: "0.08em",
                                 }}
                               >
-                                {nextRoomInfo.badge}
-                              </span>
-                            </ScallopedBadge>
+                                {posted ? <Check size={14} strokeWidth={2.8} /> : "···"}
+                              </div>
+                            ))}
                           </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 15, fontWeight: 700, opacity: 0.9 }}>
-                        No classes scheduled next — enjoy your free time!
-                      </div>
-                    )}
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+                            {postedCount > 0 && (
+                              <span
+                                className="status-chip nums"
+                                style={{
+                                  background: "var(--success-subtle)",
+                                  color: "var(--on-success-subtle)",
+                                }}
+                              >
+                                {postedCount} posted
+                              </span>
+                            )}
+                            {pendingCount > 0 && (
+                              <span
+                                className="status-chip nums"
+                                style={{
+                                  background: "var(--surface-high)",
+                                  color: "var(--muted-fg)",
+                                }}
+                              >
+                                {pendingCount} not posted yet
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
 
-                    {nextScheduledMeta && (
+                    {nextFirst && nextScheduledMeta && (
                       <div
                         style={{
                           marginTop: 14,
+                          paddingTop: 12,
+                          borderTop: "1px dashed var(--border)",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between",
-                          fontSize: 12.5,
-                          fontWeight: 800,
-                          color: "var(--accent)",
+                          gap: 10,
                         }}
                       >
-                        <span>
-                          View {FULL_DAY[nextScheduledMeta.day]}&apos;s {nextDayBlocks.length}{" "}
-                          {nextDayBlocks.length === 1 ? "class" : "classes"} →
+                        <div style={{ minWidth: 0 }}>
+                          <div className="nums" style={{ fontSize: 11, color: "var(--muted-fg)", fontWeight: 700 }}>
+                            Up next · {nextScheduledMeta.day} {nextScheduledMeta.dateNum} · {nextFirst.start}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              marginTop: 2,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {nextFirst.courseName}
+                            {nextRoomInfo ? ` · ${nextRoomInfo.badge}` : ""}
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 800,
+                            color: "var(--accent)",
+                            flexShrink: 0,
+                          }}
+                        >
+                          View {nextScheduledMeta.day} →
                         </span>
                       </div>
                     )}
@@ -907,10 +1042,13 @@ export function TimetableScreen() {
                 <div style={{ display: "flex", flexDirection: "column" }}>
                   {dayBlocks.map((b, idx) => {
                     const prev = idx > 0 ? dayBlocks[idx - 1] : null;
+                    const next = idx < dayBlocks.length - 1 ? dayBlocks[idx + 1] : null;
                     const gapMin = prev ? b.startMin - prev.endMin : 0;
+                    const nextGapMin = next ? next.startMin - b.endMin : 999;
+                    const connectedTop = prev !== null && gapMin < 20;
+                    const connectedBottom = next !== null && nextGapMin < 20;
                     const isLunchGap = prev !== null && gapMin >= 35 && prev.endMin >= 11 * 60 + 30 && b.startMin <= 14 * 60 + 30;
                     const att = attMap.get(b.courseCode);
-                    const safe = (att?.percent ?? 100) >= goal;
                     const done = isToday && nowMin >= b.endMin;
                     const live = isToday && nowMin >= b.startMin && nowMin < b.endMin;
                     const first = idx === 0;
@@ -918,6 +1056,9 @@ export function TimetableScreen() {
                     const toneColor = b.isLab ? "var(--lab)" : "var(--accent)";
                     const toneSubtle = b.isLab ? "var(--lab-subtle)" : "var(--accent-subtle)";
                     const toneOnSubtle = b.isLab ? "var(--on-lab-subtle)" : "var(--on-accent-subtle)";
+                    const outerR = "calc(20px * var(--corner-scale))";
+                    const innerR = "calc(6px * var(--corner-scale))";
+                    const cardRadius = `${connectedTop ? innerR : outerR} ${connectedTop ? innerR : outerR} ${connectedBottom ? innerR : outerR} ${connectedBottom ? innerR : outerR}`;
 
                     return (
                       <div key={`${b.courseCode}-${b.startPeriod}`}>
@@ -927,7 +1068,7 @@ export function TimetableScreen() {
                               display: "flex",
                               alignItems: "center",
                               gap: 8,
-                              padding: "2px 0 10px",
+                              padding: "6px 0 8px",
                             }}
                           >
                             <div style={{ width: 64, flexShrink: 0 }} />
@@ -937,15 +1078,10 @@ export function TimetableScreen() {
                                 flexShrink: 0,
                                 display: "flex",
                                 justifyContent: "center",
+                                color: "var(--muted-fg)",
                               }}
                             >
-                              <div
-                                style={{
-                                  width: 2,
-                                  height: 22,
-                                  borderLeft: "2px dashed var(--border)",
-                                }}
-                              />
+                              <Coffee size={13} />
                             </div>
                             <div
                               className="nums"
@@ -953,19 +1089,16 @@ export function TimetableScreen() {
                                 display: "inline-flex",
                                 alignItems: "center",
                                 gap: 6,
-                                padding: "4px 10px",
-                                borderRadius: 999,
-                                background: "var(--surface)",
-                                border: "1px dashed var(--border)",
                                 color: "var(--muted-fg)",
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 fontWeight: 600,
                               }}
                             >
-                              <Coffee size={12} />
-                              <span>
-                                {isLunchGap ? "Lunch break" : "Free gap"} · {gapMin} min
+                              <span style={{ color: "var(--fg)", fontWeight: 700 }}>
+                                {isLunchGap ? `Lunch until ${b.start}` : `Free until ${b.start}`}
                               </span>
+                              <span>·</span>
+                              <span>{formatDurationShort(gapMin)}</span>
                             </div>
                           </div>
                         )}
@@ -974,16 +1107,19 @@ export function TimetableScreen() {
                           display: "flex",
                           alignItems: "stretch",
                           gap: 8,
-                          paddingBottom: last ? 0 : 8,
+                          paddingBottom: last ? 0 : connectedBottom ? 3 : 8,
                         }}
                       >
-                        {/* Left Time Column */}
+                        {/* Left Time + Duration Column */}
                         <div style={{ width: 64, flexShrink: 0, paddingTop: 14, textAlign: "left" }}>
                           <div className="nums" style={{ fontSize: 12.5, fontWeight: 700, color: done ? "var(--muted-fg)" : "var(--fg)" }}>
                             {b.start}
                           </div>
                           <div className="nums" style={{ fontSize: 11, color: "var(--muted-fg)", marginTop: 1 }}>
                             {b.end}
+                          </div>
+                          <div className="nums" style={{ fontSize: 10.5, color: "var(--muted-fg)", opacity: 0.72, marginTop: 3 }}>
+                            {formatDurationShort(b.endMin - b.startMin)}
                           </div>
                         </div>
 
@@ -1059,7 +1195,7 @@ export function TimetableScreen() {
                             flex: 1,
                             minWidth: 0,
                             padding: "12px 14px",
-                            borderRadius: "calc(20px * var(--corner-scale))",
+                            borderRadius: cardRadius,
                             background: live ? "var(--accent-subtle)" : "var(--card)",
                             cursor: "pointer",
                             display: "flex",
@@ -1079,18 +1215,15 @@ export function TimetableScreen() {
                             >
                               {b.courseName}
                             </div>
-                            <div style={{ fontSize: 12, color: "var(--muted-fg)", marginTop: 2 }}>
-                              {b.courseCode} · {b.faculty}
+                            <div className="nums" style={{ fontSize: 11.5, color: "var(--muted-fg)", marginTop: 2 }}>
+                              {b.courseCode}
+                              {b.isLab ? " · Lab" : ""}
                             </div>
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-                              <KindChip isLab={b.isLab} />
-                              {att && (
-                                <StatusChip
-                                  label={att.held > 0 ? `${Math.round(att.percent)}%` : "New"}
-                                  tone={att.held === 0 ? "neutral" : safe ? "success" : "danger"}
-                                />
-                              )}
-                            </div>
+                            {att && (
+                              <div style={{ marginTop: 7 }}>
+                                <MicroAttendanceInline att={att} goal={goal} />
+                              </div>
+                            )}
                           </div>
 
                           {/* Right RoomBadge */}
