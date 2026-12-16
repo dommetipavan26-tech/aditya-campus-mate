@@ -22,6 +22,7 @@ import {
 export function AttendanceScreen() {
   const { settings, snapshot, livePayload, pushScreen } = useApp();
   const [filter, setFilter] = useState<"all" | "theory" | "lab">("all");
+  const [atRiskOnly, setAtRiskOnly] = useState(false);
   const [openCourse, setOpenCourse] = useState<AttendanceCourse | null>(null);
   const [skipSheetOpen, setSkipSheetOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -39,16 +40,30 @@ export function AttendanceScreen() {
     [snapshot.attendance]
   );
 
-  const filtered = useMemo(() => {
-    if (filter === "theory") return snapshot.attendance.filter((c) => !c.isLab);
-    if (filter === "lab") return snapshot.attendance.filter((c) => c.isLab);
-    return snapshot.attendance;
-  }, [filter, snapshot.attendance]);
-
   const totalHeld = snapshot.attendance.reduce((s, c) => s + c.held, 0);
   const totalAttended = snapshot.attendance.reduce((s, c) => s + c.attended, 0);
   const overallPct = totalHeld > 0 ? (totalAttended / totalHeld) * 100 : 100;
   const goal = settings.tunables.attendanceGoal || ATTENDANCE_THRESHOLD;
+
+  const atRiskCount = useMemo(
+    () => snapshot.attendance.filter((c) => c.held > 0 && c.percent < goal).length,
+    [snapshot.attendance, goal]
+  );
+  const safeCount = Math.max(0, snapshot.attendance.length - atRiskCount);
+
+  const filtered = useMemo(() => {
+    let list = snapshot.attendance;
+    if (filter === "theory") list = list.filter((c) => !c.isLab);
+    else if (filter === "lab") list = list.filter((c) => c.isLab);
+    if (atRiskOnly) list = list.filter((c) => c.held > 0 && c.percent < goal);
+    return list;
+  }, [filter, atRiskOnly, goal, snapshot.attendance]);
+
+  const ringRadius = 34;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringRatio = totalHeld > 0 ? Math.min(1, Math.max(0, overallPct / 100)) : 0;
+  const ringOffset = ringCircumference * (1 - ringRatio);
+  const ringColor = totalHeld === 0 ? "var(--muted-fg)" : overallPct >= goal ? "var(--success)" : "var(--danger)";
 
   return (
     <>
@@ -92,45 +107,138 @@ export function AttendanceScreen() {
           />
         )}
 
-        {/* Compact Overall Attendance Banner */}
+        {/* Signature Overall Attendance Ring & Safe/At-Risk Spotlight */}
         <SectionCard>
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <ScallopedBadge
-              shape={totalHeld === 0 ? "circle" : overallPct >= goal + 3 ? "cookie9" : overallPct >= goal ? "sunny" : "burst"}
-              size={60}
-              fill={
-                totalHeld === 0
-                  ? "var(--surface-high)"
-                  : overallPct >= goal
-                    ? "var(--success-subtle)"
-                    : "var(--danger-subtle)"
-              }
-              color={
-                totalHeld === 0
-                  ? "var(--muted-fg)"
-                  : overallPct >= goal
-                    ? "var(--on-success-subtle)"
-                    : "var(--on-danger-subtle)"
-              }
-            >
-              <span className="nums" style={{ fontSize: 16, fontWeight: 800 }}>
-                {totalHeld > 0 ? `${Math.round(overallPct)}%` : "0%"}
-              </span>
-            </ScallopedBadge>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>Overall Standing</div>
-              <div className="nums" style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 2 }}>
-                {totalAttended} / {totalHeld} attended · Goal {goal}%
-              </div>
-              <div style={{ marginTop: 8 }}>
-                <AttendanceLine
-                  percent={totalHeld > 0 ? overallPct : 0}
-                  color={overallPct >= goal ? "var(--success)" : "var(--danger)"}
-                  threshold={goal}
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <div style={{ position: "relative", width: 82, height: 82, flexShrink: 0 }}>
+              <svg width={82} height={82} viewBox="0 0 82 82" style={{ transform: "rotate(-90deg)" }}>
+                <circle
+                  cx={41}
+                  cy={41}
+                  r={ringRadius}
+                  fill="none"
+                  stroke="var(--surface-high)"
+                  strokeWidth={7}
                 />
+                <circle
+                  cx={41}
+                  cy={41}
+                  r={ringRadius - 7}
+                  fill="none"
+                  stroke="var(--border)"
+                  strokeWidth={1}
+                  strokeDasharray="2 4"
+                />
+                <circle
+                  cx={41}
+                  cy={41}
+                  r={ringRadius}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth={7}
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  style={{ transition: "stroke-dashoffset 600ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+                />
+              </svg>
+              <div
+                className="nums"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <span style={{ fontSize: 18, fontWeight: 800, lineHeight: 1, color: "var(--fg)" }}>
+                  {totalHeld > 0 ? `${Math.round(overallPct)}%` : "0%"}
+                </span>
+                <span style={{ fontSize: 9.5, fontWeight: 700, color: "var(--muted-fg)", marginTop: 2 }}>
+                  GOAL {goal}%
+                </span>
+              </div>
+            </div>
+
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>Overall Standing</div>
+              <div className="nums" style={{ fontSize: 12.5, color: "var(--muted-fg)", marginTop: 2 }}>
+                {totalAttended} / {totalHeld} classes attended
+              </div>
+
+              <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => setAtRiskOnly(false)}
+                  style={{
+                    flex: 1,
+                    minWidth: 84,
+                    padding: "6px 10px",
+                    borderRadius: "calc(12px * var(--corner-scale))",
+                    border: `1px solid ${!atRiskOnly ? "var(--success)" : "var(--border)"}`,
+                    background: "var(--success-subtle)",
+                    color: "var(--on-success-subtle)",
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.85 }}>Safe</div>
+                  <div className="nums" style={{ fontSize: 14, fontWeight: 800 }}>{safeCount}</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (atRiskCount > 0) setAtRiskOnly((v) => !v);
+                  }}
+                  style={{
+                    flex: 1,
+                    minWidth: 84,
+                    padding: "6px 10px",
+                    borderRadius: "calc(12px * var(--corner-scale))",
+                    border: `1.5px solid ${atRiskOnly ? "var(--danger)" : "var(--border)"}`,
+                    background: atRiskCount > 0 ? "var(--danger-subtle)" : "var(--surface)",
+                    color: atRiskCount > 0 ? "var(--on-danger-subtle)" : "var(--muted-fg)",
+                    cursor: atRiskCount > 0 ? "pointer" : "default",
+                    textAlign: "left",
+                  }}
+                >
+                  <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.85 }}>At-Risk</div>
+                  <div className="nums" style={{ fontSize: 14, fontWeight: 800 }}>{atRiskCount}</div>
+                </button>
               </div>
             </div>
           </div>
+          {atRiskOnly && (
+            <div
+              style={{
+                marginTop: 10,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                fontSize: 12,
+                color: "var(--danger)",
+                fontWeight: 700,
+              }}
+            >
+              <span>Showing subjects below {goal}% only</span>
+              <button
+                type="button"
+                onClick={() => setAtRiskOnly(false)}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: "var(--accent)",
+                  fontWeight: 800,
+                  fontSize: 12,
+                  cursor: "pointer",
+                }}
+              >
+                Show all
+              </button>
+            </div>
+          )}
           {snapshot.id === "day1" && (
             <div style={{ marginTop: 10, fontSize: 11.5, color: "var(--muted-fg)" }}>
               Extracted directly from <code>ShowStudentProfileNew</code> (Day-1 mode).

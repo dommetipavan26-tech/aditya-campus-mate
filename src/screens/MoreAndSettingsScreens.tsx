@@ -50,6 +50,8 @@ export function MoreScreen() {
   const {
     settings,
     snapshot,
+    updateSettings,
+    showToast,
     pushScreen,
     navigateTab,
     refreshing,
@@ -57,6 +59,8 @@ export function MoreScreen() {
     refreshAll,
     unseenChangesCount,
   } = useApp();
+
+  const curPresetId = settings.designConfig.presetId;
 
   const groups: ("Classes" | "Exams & results" | "Campus" | "Tools")[] = [
     "Classes",
@@ -69,6 +73,144 @@ export function MoreScreen() {
     <>
       <TopBar title="More" showBack={false} />
       <div className="screen-scroll">
+        {/* Instant Theme Vibe Bar */}
+        <SectionCard style={{ padding: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+              <Palette size={15} style={{ color: "var(--accent)" }} />
+              <span style={{ fontWeight: 800, fontSize: 13.5 }}>App Vibe</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <button
+                type="button"
+                onClick={() =>
+                  updateSettings({ themeMode: settings.themeMode === "dark" ? "light" : "dark" })
+                }
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: "4px 9px",
+                  borderRadius: 999,
+                  border: "1px solid var(--border)",
+                  background: "var(--surface)",
+                  color: "var(--fg)",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                <SunMoon size={12} />
+                {settings.themeMode === "dark" ? "Light" : "Dark"}
+              </button>
+              <button
+                type="button"
+                onClick={() => pushScreen("theme_studio")}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: "var(--accent)",
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  padding: "4px 2px",
+                }}
+              >
+                Studio →
+              </button>
+            </div>
+          </div>
+
+          <div className="no-scrollbar" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 2 }}>
+            {DESIGN_PRESETS.map((preset) => {
+              const active = curPresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    updateSettings((prev) => ({
+                      ...prev,
+                      designConfig: {
+                        ...preset.config,
+                        savedPresets: prev.designConfig.savedPresets,
+                      },
+                    }));
+                    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+                      try {
+                        navigator.vibrate(8);
+                      } catch {
+                        // Ignore
+                      }
+                    }
+                    showToast(`Vibe: ${preset.label}`, preset.tagline);
+                  }}
+                  style={{
+                    flexShrink: 0,
+                    width: 96,
+                    padding: 8,
+                    borderRadius: "calc(14px * var(--corner-scale))",
+                    border: `1.5px solid ${active ? "var(--accent)" : "var(--border)"}`,
+                    background: active ? "var(--accent-subtle)" : "var(--surface)",
+                    color: active ? "var(--on-accent-subtle)" : "var(--fg)",
+                    cursor: "pointer",
+                    textAlign: "left",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 7,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "100%",
+                      height: 30,
+                      borderRadius: 8,
+                      background: preset.previewSurface,
+                      border: "1px solid rgba(128,128,128,0.22)",
+                      padding: 5,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      position: "relative",
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 24,
+                        height: 8,
+                        borderRadius: 999,
+                        background: preset.previewPrimary,
+                      }}
+                    />
+                    <span
+                      style={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: 999,
+                        background: preset.previewAccent,
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {preset.label}
+                    </span>
+                    {active && <Check size={12} style={{ color: "var(--accent)", flexShrink: 0 }} />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </SectionCard>
+
         {/* Semester Wrapped Card */}
         <SectionCard
           onClick={() => pushScreen("wrapped")}
