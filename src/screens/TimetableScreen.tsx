@@ -1002,7 +1002,7 @@ export function TimetableScreen() {
                               background: "color-mix(in srgb, var(--on-primary) 28%, transparent)",
                             }}
                           />
-                          {/* Wavy elapsed SVG clipped to livePct */}
+                          {/* Animated flowing wavy SVG clipped to livePct */}
                           <div
                             style={{
                               position: "absolute",
@@ -1014,14 +1014,14 @@ export function TimetableScreen() {
                             }}
                           >
                             <svg
-                              width="320"
+                              width="408"
                               height="14"
-                              viewBox="0 0 320 14"
+                              viewBox="0 0 408 14"
                               preserveAspectRatio="none"
-                              style={{ display: "block", width: 320, height: 14 }}
+                              className="wavy-progress-svg"
                             >
                               <path
-                                d="M0 7 Q 6 1.5, 12 7 T 24 7 T 36 7 T 48 7 T 60 7 T 72 7 T 84 7 T 96 7 T 108 7 T 120 7 T 132 7 T 144 7 T 156 7 T 168 7 T 180 7 T 192 7 T 204 7 T 216 7 T 228 7 T 240 7 T 252 7 T 264 7 T 276 7 T 288 7 T 300 7 T 312 7 T 320 7"
+                                d="M0 7 Q 6 1.5, 12 7 T 24 7 T 36 7 T 48 7 T 60 7 T 72 7 T 84 7 T 96 7 T 108 7 T 120 7 T 132 7 T 144 7 T 156 7 T 168 7 T 180 7 T 192 7 T 204 7 T 216 7 T 228 7 T 240 7 T 252 7 T 264 7 T 276 7 T 288 7 T 300 7 T 312 7 T 324 7 T 336 7 T 348 7 T 360 7 T 372 7 T 384 7 T 396 7 T 408 7"
                                 fill="none"
                                 stroke="currentColor"
                                 strokeWidth="2.8"
@@ -1029,6 +1029,21 @@ export function TimetableScreen() {
                               />
                             </svg>
                           </div>
+                          {/* Live playhead pill right where the wave advances */}
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              position: "absolute",
+                              left: `${livePct}%`,
+                              width: 5,
+                              height: 11,
+                              borderRadius: 999,
+                              background: "currentColor",
+                              transform: "translateX(-50%)",
+                              boxShadow: "0 0 8px color-mix(in srgb, currentColor 45%, transparent)",
+                              transition: "left 800ms linear",
+                            }}
+                          />
                         </div>
                         <span
                           style={{
