@@ -1022,6 +1022,29 @@ textarea {
   animation: pulseBeacon 2s ease-in-out infinite;
 }
 
+@keyframes waveFlow {
+  from {
+    transform: translateX(-24px);
+  }
+  to {
+    transform: translateX(0px);
+  }
+}
+
+.wavy-progress-svg {
+  display: block;
+  width: 408px;
+  height: 14px;
+  animation: waveFlow 1.15s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wavy-progress-svg {
+    animation: none;
+  }
+}
+
 /* 3D Flip Digital Campus Pass */
 .campus-pass-scene {
   perspective: 1100px;
