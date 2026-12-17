@@ -973,37 +973,125 @@ export function TimetableScreen() {
                   </div>
                 )}
 
-                {liveBlock && (
-                  <div style={{ marginTop: 12 }}>
-                    <div
-                      style={{
-                        width: "100%",
-                        height: 5,
-                        borderRadius: 999,
-                        background: "rgba(255, 255, 255, 0.22)",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.max(
-                              4,
-                              ((nowSec - liveBlock.startMin * 60) /
-                                Math.max(60, (liveBlock.endMin - liveBlock.startMin) * 60)) *
-                                100
-                            )
-                          )}%`,
-                          height: "100%",
-                          borderRadius: 999,
-                          background: "var(--bg)",
-                          transition: "width 800ms ease",
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
+                {liveBlock && (() => {
+                  const livePct = Math.min(
+                    100,
+                    Math.max(
+                      4,
+                      ((nowSec - liveBlock.startMin * 60) /
+                        Math.max(60, (liveBlock.endMin - liveBlock.startMin) * 60)) *
+                        100
+                    )
+                  );
+                  const upNextRoom = nextBlock
+                    ? formatRoomWithBlock(nextBlock.building || "", nextBlock.room || "").badge
+                    : "";
+                  return (
+                    <>
+                      {/* Material 3 Expressive Wavy Live Progress Bar */}
+                      <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 4 }}>
+                        <div style={{ position: "relative", flex: 1, height: 14, display: "flex", alignItems: "center" }}>
+                          {/* Flat remaining track */}
+                          <div
+                            style={{
+                              position: "absolute",
+                              left: `${livePct}%`,
+                              right: 0,
+                              height: 3,
+                              borderRadius: 999,
+                              background: "color-mix(in srgb, var(--on-primary) 28%, transparent)",
+                            }}
+                          />
+                          {/* Wavy elapsed SVG clipped to livePct */}
+                          <div
+                            style={{
+                              position: "absolute",
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: `${livePct}%`,
+                              overflow: "hidden",
+                            }}
+                          >
+                            <svg
+                              width="320"
+                              height="14"
+                              viewBox="0 0 320 14"
+                              preserveAspectRatio="none"
+                              style={{ display: "block", width: 320, height: 14 }}
+                            >
+                              <path
+                                d="M0 7 Q 6 1.5, 12 7 T 24 7 T 36 7 T 48 7 T 60 7 T 72 7 T 84 7 T 96 7 T 108 7 T 120 7 T 132 7 T 144 7 T 156 7 T 168 7 T 180 7 T 192 7 T 204 7 T 216 7 T 228 7 T 240 7 T 252 7 T 264 7 T 276 7 T 288 7 T 300 7 T 312 7 T 320 7"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.8"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            width: 4,
+                            height: 4,
+                            borderRadius: 999,
+                            background: "currentColor",
+                            opacity: 0.75,
+                            flexShrink: 0,
+                          }}
+                        />
+                      </div>
+
+                      {/* Nested "Up next" Mini-Card inside Live Hero */}
+                      {nextBlock && (
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBlock(nextBlock);
+                          }}
+                          style={{
+                            marginTop: 12,
+                            padding: "10px 12px",
+                            borderRadius: "calc(14px * var(--corner-scale))",
+                            background: "color-mix(in srgb, var(--on-primary) 12%, transparent)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 2,
+                          }}
+                        >
+                          <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.78 }}>Up next</span>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "baseline",
+                              justifyContent: "space-between",
+                              gap: 8,
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: 13.5,
+                                fontWeight: 800,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {nextBlock.courseName}
+                            </span>
+                            <span className="nums" style={{ fontSize: 12, fontWeight: 700, flexShrink: 0, opacity: 0.9 }}>
+                              in {formatDurationShort(Math.max(1, nextBlock.startMin - nowMin))}
+                            </span>
+                          </div>
+                          <span className="nums" style={{ fontSize: 11.5, opacity: 0.78 }}>
+                            {nextBlock.start}
+                            {upNextRoom ? ` · ${upNextRoom}` : ""}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             )}
 
@@ -1110,7 +1198,7 @@ export function TimetableScreen() {
                           paddingBottom: last ? 0 : connectedBottom ? 3 : 8,
                         }}
                       >
-                        {/* Left Time + Duration Column */}
+                        {/* Left Time + Live Countdown / Duration Column */}
                         <div style={{ width: 64, flexShrink: 0, paddingTop: 14, textAlign: "left" }}>
                           <div className="nums" style={{ fontSize: 12.5, fontWeight: 700, color: done ? "var(--muted-fg)" : "var(--fg)" }}>
                             {b.start}
@@ -1118,8 +1206,21 @@ export function TimetableScreen() {
                           <div className="nums" style={{ fontSize: 11, color: "var(--muted-fg)", marginTop: 1 }}>
                             {b.end}
                           </div>
-                          <div className="nums" style={{ fontSize: 10.5, color: "var(--muted-fg)", opacity: 0.72, marginTop: 3 }}>
-                            {formatDurationShort(b.endMin - b.startMin)}
+                          <div
+                            className="nums"
+                            style={{
+                              fontSize: 10.5,
+                              color: live ? "var(--fg)" : "var(--muted-fg)",
+                              fontWeight: live ? 800 : 600,
+                              opacity: live ? 0.95 : 0.75,
+                              marginTop: 3,
+                            }}
+                          >
+                            {live
+                              ? `${Math.max(1, b.endMin - nowMin)}m left`
+                              : isToday && nextBlock && b.courseCode === nextBlock.courseCode && b.startPeriod === nextBlock.startPeriod && nowMin < b.startMin
+                                ? `in ${formatDurationShort(Math.max(1, b.startMin - nowMin))}`
+                                : formatDurationShort(b.endMin - b.startMin)}
                           </div>
                         </div>
 
@@ -1175,7 +1276,18 @@ export function TimetableScreen() {
                               color: "var(--bg)",
                             }}
                           >
-                            {done && <Check size={10} strokeWidth={3} />}
+                            {done ? (
+                              <Check size={10} strokeWidth={3} />
+                            ) : live ? (
+                              <span
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: 999,
+                                  background: "var(--bg)",
+                                }}
+                              />
+                            ) : null}
                           </div>
                         </div>
 
@@ -1196,15 +1308,41 @@ export function TimetableScreen() {
                             minWidth: 0,
                             padding: "12px 14px",
                             borderRadius: cardRadius,
-                            background: live ? "var(--accent-subtle)" : "var(--card)",
+                            background: "var(--card)",
                             cursor: "pointer",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "space-between",
                             gap: 10,
+                            position: "relative",
+                            overflow: "hidden",
                           }}
                         >
-                          <div style={{ flex: 1, minWidth: 0 }}>
+                          {/* Full-Card Background Progress Fill Sweep while class is LIVE */}
+                          {live && (
+                            <div
+                              aria-hidden="true"
+                              style={{
+                                position: "absolute",
+                                left: 0,
+                                top: 0,
+                                bottom: 0,
+                                width: `${Math.min(
+                                  100,
+                                  Math.max(
+                                    4,
+                                    ((nowSec - b.startMin * 60) /
+                                      Math.max(60, (b.endMin - b.startMin) * 60)) *
+                                      100
+                                  )
+                                )}%`,
+                                background: "color-mix(in srgb, var(--accent) 18%, transparent)",
+                                transition: "width 800ms ease",
+                                pointerEvents: "none",
+                              }}
+                            />
+                          )}
+                          <div style={{ flex: 1, minWidth: 0, position: "relative", zIndex: 1 }}>
                             <div
                               style={{
                                 fontWeight: 700,
