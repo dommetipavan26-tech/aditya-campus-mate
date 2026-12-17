@@ -988,73 +988,48 @@ export function TimetableScreen() {
                     : "";
                   return (
                     <>
-                      {/* Material 3 Expressive Wavy Live Progress Bar */}
-                      <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 4 }}>
-                        <div style={{ position: "relative", flex: 1, height: 14, display: "flex", alignItems: "center" }}>
-                          {/* Flat remaining track */}
-                          <div
-                            style={{
-                              position: "absolute",
-                              left: `${livePct}%`,
-                              right: 0,
-                              height: 3,
-                              borderRadius: 999,
-                              background: "color-mix(in srgb, var(--on-primary) 28%, transparent)",
-                            }}
-                          />
-                          {/* Animated flowing wavy SVG clipped to livePct */}
-                          <div
-                            style={{
-                              position: "absolute",
-                              left: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: `${livePct}%`,
-                              overflow: "hidden",
-                            }}
-                          >
-                            <svg
-                              width="408"
-                              height="14"
-                              viewBox="0 0 408 14"
-                              preserveAspectRatio="none"
-                              className="wavy-progress-svg"
-                            >
-                              <path
-                                d="M0 7 Q 6 1.5, 12 7 T 24 7 T 36 7 T 48 7 T 60 7 T 72 7 T 84 7 T 96 7 T 108 7 T 120 7 T 132 7 T 144 7 T 156 7 T 168 7 T 180 7 T 192 7 T 204 7 T 216 7 T 228 7 T 240 7 T 252 7 T 264 7 T 276 7 T 288 7 T 300 7 T 312 7 T 324 7 T 336 7 T 348 7 T 360 7 T 372 7 T 384 7 T 396 7 T 408 7"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.8"
-                                strokeLinecap="round"
-                              />
-                            </svg>
-                          </div>
-                          {/* Live playhead pill right where the wave advances */}
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              position: "absolute",
-                              left: `${livePct}%`,
-                              width: 5,
-                              height: 11,
-                              borderRadius: 999,
-                              background: "currentColor",
-                              transform: "translateX(-50%)",
-                              boxShadow: "0 0 8px color-mix(in srgb, currentColor 45%, transparent)",
-                              transition: "left 800ms linear",
-                            }}
-                          />
-                        </div>
-                        <span
+                      {/* Pure flowing wavy progress bar advancing smoothly with class time */}
+                      <div style={{ marginTop: 12, position: "relative", width: "100%", height: 14, display: "flex", alignItems: "center" }}>
+                        {/* Flat remaining track */}
+                        <div
                           style={{
-                            width: 4,
-                            height: 4,
+                            position: "absolute",
+                            left: `${livePct}%`,
+                            right: 0,
+                            height: 3,
                             borderRadius: 999,
-                            background: "currentColor",
-                            opacity: 0.75,
-                            flexShrink: 0,
+                            background: "color-mix(in srgb, var(--on-primary) 28%, transparent)",
+                            transition: "left 1s linear",
                           }}
                         />
+                        {/* Animated flowing wavy SVG clipped to livePct */}
+                        <div
+                          style={{
+                            position: "absolute",
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: `${livePct}%`,
+                            overflow: "hidden",
+                            transition: "width 1s linear",
+                          }}
+                        >
+                          <svg
+                            width="408"
+                            height="14"
+                            viewBox="0 0 408 14"
+                            preserveAspectRatio="none"
+                            className="wavy-progress-svg"
+                          >
+                            <path
+                              d="M0 7 Q 6 1.5, 12 7 T 24 7 T 36 7 T 48 7 T 60 7 T 72 7 T 84 7 T 96 7 T 108 7 T 120 7 T 132 7 T 144 7 T 156 7 T 168 7 T 180 7 T 192 7 T 204 7 T 216 7 T 228 7 T 240 7 T 252 7 T 264 7 T 276 7 T 288 7 T 300 7 T 312 7 T 324 7 T 336 7 T 348 7 T 360 7 T 372 7 T 384 7 T 396 7 T 408 7"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.8"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        </div>
                       </div>
 
                       {/* Nested "Up next" Mini-Card inside Live Hero */}
